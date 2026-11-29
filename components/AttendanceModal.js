@@ -1025,7 +1025,7 @@ export default function AttendanceModal({isOpen,onClose}){
       }
       setTotal(value=>value+(wasAlreadyInRoster?0:1));
       visitorRequestId.current='';setVisitorName('');setVisitorPhone('');setVisitorContactConsent(false);setShowAddVisitor(false);
-      setVisitorIdentityReview(null);setNotice(data.identity_review_confirmed?'Visitor added after identity review. ARIA’s decision was recorded. No message was sent.':'Visitor added to this organization. No message was sent.');
+      setVisitorIdentityReview(null);setQuery(fullName);setNotice(data.identity_review_confirmed?'Visitor added after identity review. Mark them Present below, then save attendance. ARIA will share the welcome steps with your team after attendance is confirmed. No message was sent.':`Visitor added. Mark ${fullName} Present below, then save attendance. ARIA will share the welcome steps with your team after attendance is confirmed. No message was sent.`);
       publishDataChange('attendance');
     }catch(e){
       if(mounted.current)setError(e.message||'Could not add this visitor.');

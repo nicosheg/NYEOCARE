@@ -106,6 +106,12 @@ for(const [note,expected] of [
 ]) {
   assert.equal(getFirstTimerSensitiveSummary(note).prayer_request,expected,'prayer intent: '+note);
 }
+assert.equal(getFirstTimerSensitiveSummary('No prayer request, thank you.').restricted,false,
+  'a clear prayer opt-out must not be escalated as a prayer request');
+assert.equal(getFirstTimerSensitiveSummary('Prayer request: please pray for my son.').restricted,true,
+  'a labelled prayer request must be held from the model');
+assert.equal(getFirstTimerSensitiveSummary('No prayer request, but please pray for my son.').restricted,true,
+  'a contradictory prayer statement must still be held from the model');
 for(const [note,expected] of [
   ['No help is needed.',false],
   ["I don't need any support.",false],

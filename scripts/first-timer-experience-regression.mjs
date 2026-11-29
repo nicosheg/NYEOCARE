@@ -224,6 +224,11 @@ assert.ok(service.includes('persistDoNotContact')&&service.includes("contactPref
   contactPreference.includes("row?.source==='first_timer_welcome'")&&
   contactPreference.includes("row?.metadata?.permission_source==='explicit_visitor_response_recorded_by_operator'"),
   'explicit consent updates must serialize with opt-outs; only later explicit visitor permission can supersede a prior restriction');
+assert.ok(service.includes('supersedesEventId:previousOptOut?.id||null')&&
+  service.includes("'superseded_by_explicit_permission_event_id'")&&
+  service.includes("'superseded_by_first_timer_step_event_id'")&&
+  service.includes("metadata->>'superseded_at' IS NULL"),
+  'later explicit visitor permission must link to the prior opt-out and supersede active context with an immutable event trail');
 assert.ok(service.includes("consentStatus:'granted'")&&service.includes("consentStatus:'declined'"),
   'explicit yes/no contact answers must be stored with the correct canonical consent status');
 assert.ok(service.includes("lockKey(organizationId,journeyId,'journey-write')")&&

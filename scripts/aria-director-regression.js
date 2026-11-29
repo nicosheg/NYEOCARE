@@ -21,7 +21,22 @@ const required=[
 ];
 
 const actionable=read('lib/aria/actionableObservationTypes.js');
+const director=read('lib/aria/directorEngine.js');
 if(actionable.includes('UNUSUAL_ABSENCE')||actionable.includes('ATTENDANCE_NOT_OBSERVED'))throw new Error('Attendance non-observation must remain evidence, not an actionable work item.');
+if(!director.includes("const meaningfulObservationLoad = n(operations.meaningful_observations||0);")||
+   !director.includes("const signalSaturation = activePeople>0 && (actionLoad>activePeople*1.5 || meaningfulObservationLoad>activePeople*2);")) {
+ throw new Error('Director primary focus must measure decision-worthy observations, not all background observations.');
+}
+if(!director.includes("const meaningfulObservationLoad=n(core.operations.meaningful_observations);")||
+   !director.includes("actionLoad>people*1.5 || meaningfulObservationLoad>people*2")||
+   !director.includes('background observations remain part of ARIA’s memory')) {
+ throw new Error('Director insight must distinguish actionable observations from background organizational memory.');
+}
+if(!director.includes("COALESCE(action_metadata->>'kind','')<>'new_person_welcome'")||
+   !director.includes("COALESCE(action_metadata->>'kind','')<>'scan_review_required'")||
+   director.includes("IN('scan_review_required','aria_processing_failure','system_integrity','security_review','data_integrity')")) {
+ throw new Error('Legacy visitor welcomes and scan-review action projections must not inflate the director action load; current scan review count comes from pending review records.');
+}
 
 for(const [file,...needles] of required){
  const content=read(file);

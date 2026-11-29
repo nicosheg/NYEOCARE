@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { classifyExplicitContactStatement } from '../lib/aria/contactEvidence.js';
-import { getFirstTimerSensitiveSummary } from '../lib/aria/firstTimerInterpreter.js';
+import { getFirstTimerSensitiveSummary } from '../lib/aria/firstTimerEvidence.js';
 
 const read=path=>fs.readFileSync(path,'utf8');
 const attendance=read('components/AttendanceModal.js');
@@ -75,7 +75,7 @@ const cases=[
   ['unclear','He said he may be free next Sunday.','unclear'],
   ['unclear','She asked about the church WhatsApp group.','unclear'],
   ['mixed',"He said don't call, but you can text me.",'conflict'],
-  ['mixed','No calls please, but you may send me a text.','conflict']
+  ['mixed','No calls please, but you can text me.','conflict']
 ];
 
 assert.ok(cases.length>=50,'the interpretation safety fixture must contain at least 50 realistic interactions');

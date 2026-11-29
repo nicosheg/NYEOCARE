@@ -120,6 +120,11 @@ assert.equal(getFirstTimerSensitiveSummary('I need prayers for my family.').pray
   'plural prayer requests must be recognized in ordinary Nigerian English');
 assert.equal(getFirstTimerSensitiveSummary('I want to join the prayer team.').restricted,false,
   'ordinary ministry interests mentioning prayer must remain interpretable');
+const contradictoryPrayer=getFirstTimerSensitiveSummary('No prayer request, but please pray for my son.');
+assert.equal(contradictoryPrayer.restricted,true,'contradictory prayer notes must still be held away from the AI model');
+assert.equal(contradictoryPrayer.prayer_request,false,'ARIA must not choose a side in contradictory prayer evidence');
+assert.equal(contradictoryPrayer.prayer_conflict,true,'conflicting prayer evidence must remain explicit for a human reviewer');
+assert.ok(interpreter.includes('sensitiveSummary.prayer_sensitive'),'the interpreter must route any positive prayer evidence to restricted human review');
 for(const note of [
   'My father passed away last month.',
   'My mum is sick and needs treatment.',
@@ -183,6 +188,8 @@ assert.ok(!service.includes("evidenceKind:'derived'")&&
   service.includes("evidenceKind:'human_report'")&&service.includes("evidenceKind:'inference'")&&
   service.includes("verificationStatus:'inferred'"),
   'first-timer event provenance must use the database-allowed evidence and verification enums');
+assert.ok(!evidenceInterpreter.includes("prayerSensitive=prayerPositive&&!prayerNegative"),
+  'a positive prayer signal cannot be sent to the model merely because the note also contains a denial');
 assert.ok(service.includes('persistDoNotContact')&&service.includes("contactPreference==='yes'")&&
   service.includes("contactPreference==='no'")&&service.includes("contactPreference==='not_asked'")&&
   service.includes('FIRST_TIMER_EXPLICIT_PERMISSION_CANNOT_BE_ERASED')&&

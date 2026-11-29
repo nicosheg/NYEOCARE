@@ -186,4 +186,19 @@ assert.ok(!files.churchProfile.includes('Allow register-based attendance reviews
   files.churchProfile.includes('Require first-visit follow-up'),
   'the obsolete attendance-care toggle must be removed without removing first-visit care settings');
 
+const attendancePeopleApi=read('pages/api/attendance/people.js');
+const attendanceFieldChangesApi=read('pages/api/attendance/field-changes.js');
+assert.ok(attendancePeopleApi.includes('p.phone,p.type,p.attendance_group,\n         COALESCE(ar.present,false) marked,'),
+  'the attendance roster SELECT must keep every projected column comma-separated');
+const deltaQueryStart=attendanceFieldChangesApi.indexOf('const created = await pool.query(');
+const deltaQueryEnd=attendanceFieldChangesApi.indexOf('\n      );',deltaQueryStart);
+assert.ok(deltaQueryStart>=0&&deltaQueryEnd>deltaQueryStart,
+  'incremental people sync query must remain present and parseable');
+const deltaQueryBlock=attendanceFieldChangesApi.slice(deltaQueryStart,deltaQueryEnd);
+assert.ok(deltaQueryBlock.includes('AND p.updated_at >= $2::timestamptz')&&
+  deltaQueryBlock.includes('AND p.updated_at <= $3::timestamptz')&&
+  deltaQueryBlock.includes('[orgId, since, cursor]')&&
+  !deltaQueryBlock.includes('$4')&&!deltaQueryBlock.includes('$5'),
+  'incremental people sync must use contiguous, fully bound parameters for the server-issued cursor window');
+
 console.log('[ATTENDANCE FLOW] Simple UI, server deadline, roster finalization, admin verification, offline protection and care separation passed.');

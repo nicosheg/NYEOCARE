@@ -92,7 +92,7 @@ export default withOrg(async function handler(req,res){
            (SELECT COUNT(*)::int FROM attendance_records ap
             WHERE ap.organization_id=$1 AND ap.session_id=$2 AND ap.present=true) AS present_count
        )
-       SELECT p.id,p.first_name,p.last_name,p.display_name,p.phone,p.type,p.attendance_group
+       SELECT p.id,p.first_name,p.last_name,p.display_name,p.phone,p.type,p.attendance_group,
          COALESCE(ar.present,false) marked,
          COALESCE(
            NULLIF(u.name,''),

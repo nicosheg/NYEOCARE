@@ -192,8 +192,10 @@ assert.ok(service.includes("NOW()+INTERVAL '3 minutes'")&&
   'coordination must use expiring, transferable claims, not permanent ownership');
 assert.ok(service.includes('activeOperatorSuggestions')&&
   service.includes("NOW()-INTERVAL '15 minutes'")&&
+  service.includes("l.route NOT IN(")&&service.includes("'/api/diagnostics/client-error'")&&
+  service.includes("'/api/attendance/active-session'")&&
   service.includes('suggested_operator_id'),
-  'fair suggested attention must use recent meaningful activity, not log-in presence');
+  'fair suggested attention must use recent meaningful app activity, excluding background telemetry and polling rather than log-in presence');
 assert.ok(!service.includes('INSERT INTO aria_actions')&&!service.includes('aria_daily_queue_items')&&!service.includes('CREATE TABLE'),
   'the welcome workflow must not create parallel responsibilities, queue tables or visitor tables');
 assert.ok(service.includes('privacyClass:')&&service.includes('FIRST_TIMER_PRIVATE_NOTE_RECORDED')&&service.includes('FIRST_TIMER_CONTACT_CONFLICT')&&

@@ -54,11 +54,6 @@ assert.ok(
 );
 assert.doesNotMatch(attendance,/Record in-person welcome/,
   'first-visit welcome capture must live in the post-attendance ARIA journey, not a third attendance action.');
-assert.match(
-  attendance,
-  /aria-label=\{\`Record in-person welcome for \$\{personDisplayName\(p\)\}\`\}/,
-  'Attendance accessibility labels must identify the same displayed person.'
-);
 assert.doesNotMatch(
   attendance,
   /<strong style=\{compactViewport\?mobilePersonName:undefined\}>\{p\.first_name\}\s*\{p\.last_name\|\|''\}/,

@@ -88,10 +88,10 @@ export default withOrg(async function handler(req, res) {
          FROM people p
          WHERE p.organization_id = $1
            AND COALESCE(p.status,'active') = 'active'
-           AND p.updated_at >= $3::timestamptz
-           AND p.updated_at <= $5::timestamptz
+           AND p.updated_at >= $2::timestamptz
+           AND p.updated_at <= $3::timestamptz
          ORDER BY p.updated_at, p.id`,
-        [orgId, sessionId, since, session.started_at, cursor]
+        [orgId, since, cursor]
       );
       people = created.rows;
 

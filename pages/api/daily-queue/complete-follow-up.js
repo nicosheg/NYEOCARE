@@ -118,7 +118,7 @@ export default withOrg(async function handler(req, res) {
       const restriction = await client.query(
         `SELECT 1 FROM aria_care_contexts
          WHERE organization_id=$1 AND person_id=$2 AND kind='other'
-           AND metadata->>'do_not_contact'='true'
+           AND metadata->>'do_not_contact'='true' AND metadata->>'superseded_at' IS NULL
            AND (ends_on IS NULL OR ends_on>=CURRENT_DATE)
          LIMIT 1`,
         [req.org.id, row.person_id]
@@ -277,7 +277,7 @@ export default withOrg(async function handler(req, res) {
         WHERE NOT EXISTS(
           SELECT 1 FROM aria_care_contexts
           WHERE organization_id=$1 AND person_id=$2 AND kind='other'
-            AND metadata->>'do_not_contact'='true'
+            AND metadata->>'do_not_contact'='true' AND metadata->>'superseded_at' IS NULL
             AND (ends_on IS NULL OR ends_on>=CURRENT_DATE)
         )`,
         [req.org.id, row.person_id, 'Person asked the organization not to initiate further contact.', JSON.stringify({

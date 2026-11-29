@@ -35,7 +35,8 @@ export default function FirstTimerAttentionQueue({compact=false}) {
   const [arrivalNotice,setArrivalNotice]=useState(null);
   const pendingRequestIds=useRef({});
   const knownJourneyIds=useRef(null);
-  const notifiedJourneyIds=useRef(new Set());
+  const knownOperatorId=useRef(null);
+  const notifiedJourneyIds=useRef({});
 
   const load=useCallback(async(silent=false)=>{
     if(!silent)setLoading(true);
@@ -51,17 +52,19 @@ export default function FirstTimerAttentionQueue({compact=false}) {
       const next=Array.isArray(body.items)?body.items:[];
       const nextIds=new Set(next.map(item=>String(item.id)));
       const previousIds=knownJourneyIds.current;
+      const operatorId=String(body.operator?.id||'unknown');
+      const operatorChanged=knownOperatorId.current!==operatorId;
       const activeNext=next.filter(item=>item.status==='waiting'||item.status==='in_progress');
-      const candidates=previousIds===null
+      const candidates=previousIds===null||operatorChanged
         ? activeNext.filter(item=>{
             const createdAt=Date.parse(item.created_at||'');
             return Number.isFinite(createdAt)&&createdAt<=Date.now()&&Date.now()-createdAt<=24*60*60*1000;
           })
         : activeNext.filter(item=>!previousIds.has(String(item.id)));
       knownJourneyIds.current=nextIds;
-      const operatorId=String(body.operator?.id||'unknown');
+      knownOperatorId.current=operatorId;
       const storageKey='nyeocare:first-timer-arrivals:'+operatorId;
-      const seen=new Set(notifiedJourneyIds.current);
+      const seen=new Set(notifiedJourneyIds.current[operatorId]||[]);
       try{
         const stored=typeof window!=='undefined'?JSON.parse(window.localStorage.getItem(storageKey)||'[]'):[];
         if(Array.isArray(stored))stored.forEach(id=>seen.add(String(id)));
@@ -69,8 +72,11 @@ export default function FirstTimerAttentionQueue({compact=false}) {
       const unseen=candidates.filter(item=>!seen.has(String(item.id)));
       if(unseen.length){
         const newest=unseen.slice().sort((a,b)=>Date.parse(b.created_at||'')-Date.parse(a.created_at||''));
-        setArrivalNotice({item:newest[0],count:unseen.length});
-        unseen.forEach(item=>{seen.add(String(item.id));notifiedJourneyIds.current.add(String(item.id));});
+        setArrivalNotice(current=>current
+          ? {...current,count:current.count+unseen.length}
+          : {item:newest[0],count:unseen.length});
+        unseen.forEach(item=>seen.add(String(item.id)));
+        notifiedJourneyIds.current[operatorId]=seen;
         try{
           if(typeof window!=='undefined')window.localStorage.setItem(storageKey,JSON.stringify(Array.from(seen).slice(-120)));
         }catch{}

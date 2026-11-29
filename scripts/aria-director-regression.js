@@ -32,7 +32,8 @@ if(!director.includes("const meaningfulObservationLoad=n(core.operations.meaning
    !director.includes('background observations remain part of ARIA’s memory')) {
  throw new Error('Director insight must distinguish actionable observations from background organizational memory.');
 }
-if(!director.includes("NOT IN('new_person_welcome','scan_review_required')")||
+if(!director.includes("COALESCE(action_metadata->>'kind','')<>'new_person_welcome'")||
+   !director.includes("COALESCE(action_metadata->>'kind','')<>'scan_review_required'")||
    director.includes("IN('scan_review_required','aria_processing_failure','system_integrity','security_review','data_integrity')")) {
  throw new Error('Legacy visitor welcomes and scan-review action projections must not inflate the director action load; current scan review count comes from pending review records.');
 }

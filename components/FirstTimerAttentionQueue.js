@@ -181,7 +181,7 @@ export default function FirstTimerAttentionQueue({compact=false}) {
     {selected&&<ModalPortal><div className="ftOverlay" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)closeItem()}}>
       <section className="ftModal" role="dialog" aria-modal="true" aria-labelledby="ftTitle">
         <header className="ftModalHeader">
-          <div><span className="ftEyebrow">ARIA · FIRST-TIMER CARE</span><h2 id="ftTitle">{selected.person_name} is visiting for the first time.</h2><p>Let's help make this visit meaningful. This is the first recorded attendance in NYEOCARE, not proof of their first-ever visit.</p></div>
+          <div><span className="ftEyebrow">ARIA · FIRST-TIMER CARE</span><h2 id="ftTitle">First recorded visit for {selected.person_name}</h2><p>Let's help make this visit meaningful. This is the first recorded attendance in NYEOCARE, not proof of their first-ever visit.</p></div>
           <button type="button" className="ftClose" onClick={closeItem} aria-label="Close welcome guidance">×</button>
         </header>
 

@@ -216,6 +216,11 @@ assert.ok(interpreter.includes('generateText')&&interpreter.includes('sensitiveS
   evidenceInterpreter.includes('sensitivePattern.test(source)')&&interpreter.includes('note_sent_to_model: false')&&
   interpreter.includes('Nigerian English')&&interpreter.includes('exact source substring'),
   'AI interpretation must preserve evidence, keep sensitive notes out of the model, and support Nigerian English');
+assert.ok(interpreter.includes('source.includes(quote)')&&!interpreter.includes('source.toLowerCase().includes(quote.toLowerCase())')&&
+  interpreter.includes("hasEvidence('personal_context','context')")&&
+  interpreter.includes("hasEvidence('interests','interest')")&&
+  interpreter.includes('evidenceMissing'),
+  'every AI-derived insight must be linked to an exact source quote; ungrounded fields are withheld');
 assert.ok(queueApi.includes('withOrg')&&queueApi.includes('isOrganizationOperator')&&
   queueApi.includes('listFirstTimerJourneys')&&queueApi.includes('claimFirstTimerStep')&&
   queueApi.includes('saveFirstTimerStep'),
@@ -238,6 +243,10 @@ assert.ok(queue.includes("if(stepState?.status==='dismissed')continue;")&&
   service.includes("lockKey(organizationId,journeyId,'journey-write')")&&
   service.includes("FIRST_TIMER_CONTACT_CONFLICT"),
   'completed steps can be corrected with a new audit event, while cross-step consent writes are serialized and contradictions block saving');
+assert.ok(queue.includes("preference===selected.step2?.contact_preference")&&
+  queue.includes("note===(selected.note||'')")&&
+  queue.includes('First recorded visit for {selected.person_name}'),
+  'unchanged steps cannot create duplicate audit events and the UI does not claim the first-ever visit');
 assert.ok(home.includes('FirstTimerAttentionQueue compact')&&leadership.includes('FirstTimerAttentionQueue'),
   'the shared cards must be integrated into ARIA Today and Team Care, not a new notification centre');
 assert.ok(dailyQueue.includes("NOT IN('scan_review_required','new_person_welcome','first_session_check_in')"),

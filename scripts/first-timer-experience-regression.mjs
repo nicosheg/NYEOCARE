@@ -182,6 +182,8 @@ assert.ok(service.includes('persistDoNotContact')&&service.includes("contactPref
   contactPreference.includes("row?.source==='first_timer_welcome'")&&
   contactPreference.includes("row?.metadata?.permission_source==='explicit_visitor_response_recorded_by_operator'"),
   'explicit consent updates must serialize with opt-outs; only later explicit visitor permission can supersede a prior restriction');
+assert.ok(service.includes("consentStatus:'granted'")&&service.includes("consentStatus:'declined'"),
+  'explicit yes/no contact answers must be stored with the correct canonical consent status');
 assert.ok(interpreter.includes('generateText')&&interpreter.includes('sensitiveSummary.restricted')&&
   evidenceInterpreter.includes('sensitivePattern.test(source)')&&interpreter.includes('note_sent_to_model: false')&&
   interpreter.includes('Nigerian English')&&interpreter.includes('exact source substring'),

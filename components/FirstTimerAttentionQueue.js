@@ -1,5 +1,5 @@
 // components/FirstTimerAttentionQueue.js
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getClientSession } from '../lib/clientSession';
 import ModalPortal from './ModalPortal';
 
@@ -32,6 +32,7 @@ export default function FirstTimerAttentionQueue({compact=false}) {
   const [notice,setNotice]=useState('');
   const [showHistory,setShowHistory]=useState(false);
   const [expanded,setExpanded]=useState(false);
+  const pendingRequestIds=useRef({});
 
   const load=useCallback(async(silent=false)=>{
     if(!silent)setLoading(true);
@@ -173,9 +174,10 @@ export default function FirstTimerAttentionQueue({compact=false}) {
       return;
     }
     setBusy(step);setError('');setNotice('');
+    let requestId=null;
     try{
       const payload={
-        action:'save_step',journey_id:selected.id,step,status,request_id:makeRequestId()
+        action:'save_step',journey_id:selected.id,step,status
       };
       if(step==='understand'&&status==='completed'){
         payload.visit_intention=intent;
@@ -183,11 +185,16 @@ export default function FirstTimerAttentionQueue({compact=false}) {
         payload.clear_note=note.trim()===''&&Boolean(selected.note);
       }
       if(step==='contact'&&status==='completed')payload.contact_preference=preference;
-      await request(payload);
+      const fingerprint=JSON.stringify(payload);
+      const pending=pendingRequestIds.current[step];
+      requestId=pending?.fingerprint===fingerprint?pending.id:makeRequestId();
+      pendingRequestIds.current[step]={fingerprint,id:requestId};
+      await request({...payload,request_id:requestId});
+      if(pendingRequestIds.current[step]?.id===requestId)delete pendingRequestIds.current[step];
       setNotice(step==='understand'?'Your notes and understanding have been saved.':'The contact preference has been recorded.');
       await load(true);
     }catch(e){
-      setError(e.message||'The step could not be saved safely.');
+      setError(e.message||'The step could not be saved safely. Retrying the unchanged answer will reuse the same request identifier.');
       if(e.status===409)await load(true);
     }finally{setBusy('')}
   };

@@ -77,7 +77,8 @@ export default function FirstTimerAttentionQueue({compact=false}) {
     setAlreadyKnown(item.step1?.already_known===true);
     setPreference(item.step2?.contact_preference||'');
     setNotice('');setError('');
-    for(const step of ['understand','contact']){
+    for(const [step,stepState] of [['understand',item.step1],['contact',item.step2]]) {
+      if(['completed','dismissed'].includes(stepState?.status))continue;
       try{
         await request({action:'claim',journey_id:item.id,step});
       }catch(e){
@@ -118,7 +119,6 @@ export default function FirstTimerAttentionQueue({compact=false}) {
 
   const saveStep=async(step,status='completed')=>{
     if(!selected||busy)return;
-    const state=step==='understand'?selected.step1:selected.step2;
     const claim=selected.claims?.[step];
     if(claim&&String(claim.actor_id)!==String(operator?.id)){
       setError((claim.actor_name||'Another operator')+' is handling this step. Take over before saving.');
@@ -144,6 +144,7 @@ export default function FirstTimerAttentionQueue({compact=false}) {
     }finally{setBusy('')}
   };
 
+  if(items.length===0&&!loading&&!error&&!showHistory&&!selected)return null;
   const activeItems=items.filter(item=>item.status==='waiting'||item.status==='in_progress');
   const visibleItems=expanded||showHistory?items:activeItems.slice(0,3);
   const openCount=activeItems.filter(item=>item.status==='waiting').length;
@@ -168,7 +169,7 @@ export default function FirstTimerAttentionQueue({compact=false}) {
         <div className="ftCardMain">
           <div className="ftCardTop"><strong>{item.person_name}</strong><span className={'ftStatus ftStatus-'+item.status}>{statusLabel(item.status)}</span></div>
           <p>First visit recorded · {item.session_name}</p>
-          <small>{item.suggested_operator_name?'Suggested attention: '+item.suggested_operator_name+' · ':'Shared with authorised operators · '}{item.step1?.status==='completed'?'Step 1 saved':'Step 1 waiting'} · {item.step2?.status==='completed'?'Step 2 saved':'Step 2 waiting'}</small>
+          <small>{item.suggested_operator_name?'Suggested attention: '+item.suggested_operator_name+' · ':'Shared with authorised operators · '}{item.step1?.status==='completed'?'Step 1 saved':item.step1?.status==='dismissed'?'Step 1 dismissed':'Step 1 waiting'} · {item.step2?.status==='completed'?'Step 2 saved':item.step2?.status==='dismissed'?'Step 2 dismissed':'Step 2 waiting'}</small>
         </div>
         <button type="button" className="ftOpen" onClick={()=>openItem(item)}>{item.status==='completed'||item.status==='dismissed'?'View history':item.status==='in_progress'?'Continue':'Open welcome'}</button>
       </article>)}

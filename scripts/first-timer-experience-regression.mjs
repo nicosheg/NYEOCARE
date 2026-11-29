@@ -74,7 +74,7 @@ const cases=[
   ['unclear','She asked about the church WhatsApp group.','unclear']
 ];
 
-assert.equal(cases.length,50,'the interpretation safety fixture must contain at least 50 realistic interactions');
+assert.ok(cases.length>=50,'the interpretation safety fixture must contain at least 50 realistic interactions');
 for(const [kind,note,expected] of cases) {
   assert.equal(classifyExplicitContactStatement(note),expected,kind+': '+note);
 }

@@ -320,7 +320,7 @@ assert.ok(queue.includes("Start this step before saving. Your claim applies only
   'an operator cannot edit, dismiss or save a step unless they hold that exact step claim');
 assert.ok(queue.includes("setInterval(renew,45000)")&&
   queue.includes("document.visibilityState!=='visible'")&&
-  queue.includes("INTERVAL '3 minutes'"),
+  service.includes("INTERVAL '3 minutes'"),
   'active operators renew claims while viewing the visitor; hidden tabs allow the temporary lease to expire');
 assert.ok(service.includes("keyForClaim(journey.id, step)")&&
   service.includes("lockKey(organizationId, journeyId, step)")&&

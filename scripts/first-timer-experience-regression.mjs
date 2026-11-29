@@ -179,6 +179,10 @@ assert.ok(!service.includes('INSERT INTO aria_actions')&&!service.includes('aria
 assert.ok(service.includes('privacyClass:')&&service.includes('FIRST_TIMER_PRIVATE_NOTE_RECORDED')&&service.includes('FIRST_TIMER_CONTACT_CONFLICT')&&
   service.includes("privacyClass: 'restricted'")&&service.includes('FIRST_TIMER_CONTACT_CONFLICT'),
   'private notes, interpretation and contact contradictions must be protected');
+assert.ok(!service.includes("evidenceKind:'derived'")&&
+  service.includes("evidenceKind:'human_report'")&&service.includes("evidenceKind:'inference'")&&
+  service.includes("verificationStatus:'inferred'"),
+  'first-timer event provenance must use the database-allowed evidence and verification enums');
 assert.ok(service.includes('persistDoNotContact')&&service.includes("contactPreference==='yes'")&&
   service.includes("contactPreference==='no'")&&service.includes("contactPreference==='not_asked'")&&
   service.includes('FIRST_TIMER_EXPLICIT_PERMISSION_CANNOT_BE_ERASED')&&

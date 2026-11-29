@@ -8,7 +8,7 @@ const retireAttendanceCareMigration = read('supabase/migrations/20261126040952_r
 const migration = read('supabase/migrations/20261126080910_canonical_care_intake_privacy_foundation.sql');
 const privacyFunctionMoveMigration = read('supabase/migrations/20261126093944_harden_care_privacy_function_exposure.sql');
 const privatePrivacyGuardMigration = read('supabase/migrations/20261126094045_use_private_definer_care_privacy_guard.sql');
-const explicitPermissionSupersessionMigration = read('supabase/migrations/20261129090000_explicit_later_permission_supersedes_no_contact.sql');
+const explicitPermissionSupersessionMigration = read('supabase/migrations/20261129082757_explicit_later_permission_supersedes_no_contact.sql');
 const intake = read('pages/api/aria/intake.js');
 const review = read('pages/api/aria/intake-review.js');
 const contextActions = read('pages/api/person/context-actions.js');
@@ -247,7 +247,7 @@ assert.ok(disableLegacyAttendanceMigration.startsWith('-- supabase/migrations/20
 assert.ok(disableLegacyAttendanceMigration.includes('RENAME TO nyeocare_attendance_stage_legacy_20261126') && disableLegacyAttendanceMigration.includes('automatic_attendance_care_paused') && disableLegacyAttendanceMigration.includes('absence_meaningful IS DISTINCT FROM TRUE'), 'legacy attendance SQL stage must preserve observations but suppress unverified absence outreach');
 assert.ok(retireAttendanceCareMigration.includes('Attendance observations are evidence') && retireAttendanceCareMigration.includes('attendance_absence_check_in') && retireAttendanceCareMigration.includes('A human may create a new responsibility'), 'legacy attendance-created contact duties must be retired without deleting attendance evidence');
 
-assert.ok(explicitPermissionSupersessionMigration.startsWith('-- 20261129090000_explicit_later_permission_supersedes_no_contact.sql') &&
+assert.ok(explicitPermissionSupersessionMigration.startsWith('-- 20261129082757_explicit_later_permission_supersedes_no_contact.sql') &&
   privacyFunctionMoveMigration.includes('ALTER FUNCTION public.can_access_care_privacy(text,text,text) SET SCHEMA private') &&
   privacyFunctionMoveMigration.includes('ALTER FUNCTION public.block_outbound_when_do_not_contact() SET SCHEMA private') &&
   privacyFunctionMoveMigration.includes('ALTER POLICY timeline_events_select_same_organization') &&

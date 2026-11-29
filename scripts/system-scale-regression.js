@@ -23,7 +23,7 @@ const checks=[
  ['Duplicate detection avoids quadratic phone scan',!duplicate.includes('for(const q of rows)')&&has('lib/duplicateDetector.js','phoneIndex')],
  ['AI token ceiling follows model registry',has('lib/aiGateway.js','config.max_completion_tokens')&&has('lib/modelRegistry.js','max_completion_tokens')],
  ['Review transaction releases connection before post-commit work',has('pages/api/review/resolve.js',"db.release();released=true;await learn(pool")&&has('pages/api/review/resolve.js',"finally{if(!released)db.release()}")],
- ['Serverless DB pool is bounded and attached',has('lib/db.js','max:1')&&has('lib/db.js','attachDatabasePool(pool)')],
+ ['Serverless DB pool is bounded, attached and preview-isolated',/max:\s*1/.test(db)&&has('lib/db.js','attachDatabasePool(configuredPool)')&&has('lib/db.js',"deploymentEnvironment === 'preview'")&&has('lib/db.js','NYEOCARE_PREVIEW_DATABASE_ISOLATED')],
  ['Legacy unauthenticated endpoints are gone',
   !existsSync('pages/api/ai/correct-scan.js')&&!existsSync('pages/api/test-scan.js')&&!existsSync('pages/api/test-ocr-space.js')&&!existsSync('pages/api/echo.js')&&!existsSync('pages/api/check-db.js')&&!existsSync('pages/api/send-whatsapp-test.js')],
  ['System-scale test is registered',pkg.scripts?.['test:system-scale']==='node scripts/system-scale-regression.js']

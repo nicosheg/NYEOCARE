@@ -299,6 +299,12 @@ assert.ok(contactPreference.includes('persistDoNotContact')&&contactPreference.i
   'shared contact preference writes and later explicit permission changes must use one canonical writer');
 
 
+
+assert.ok(queue.includes("const pendingRequestIds=useRef({})")&&
+  queue.includes("const fingerprint=JSON.stringify(payload)")&&
+  queue.includes("pending?.fingerprint===fingerprint?pending.id:makeRequestId()")&&
+  queue.includes("delete pendingRequestIds.current[step]"),
+  'a retry after an uncertain response must reuse the same idempotency key for unchanged step data and clear it only after success');
 assert.ok(
   !queue.includes("for(const [step,stepState] of [['understand',item.step1],['contact',item.step2]])") &&
   queue.includes("const startStep=async step=>") &&

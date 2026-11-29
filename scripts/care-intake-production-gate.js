@@ -22,7 +22,7 @@ const files = {
   careMigration: read('supabase/migrations/20261126080910_canonical_care_intake_privacy_foundation.sql'),
   moveMigration: read('supabase/migrations/20261126093944_harden_care_privacy_function_exposure.sql'),
   guardMigration: read('supabase/migrations/20261126094045_use_private_definer_care_privacy_guard.sql'),
-  supersedeMigration: read('supabase/migrations/20261129090000_explicit_later_permission_supersedes_no_contact.sql'),
+  supersedeMigration: read('supabase/migrations/20261129082757_explicit_later_permission_supersedes_no_contact.sql'),
   spec: read('NYEO_SPEC.md')
 };
 

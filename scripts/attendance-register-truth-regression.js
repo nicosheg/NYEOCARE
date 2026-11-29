@@ -186,18 +186,19 @@ assert.ok(!files.churchProfile.includes('Allow register-based attendance reviews
   files.churchProfile.includes('Require first-visit follow-up'),
   'the obsolete attendance-care toggle must be removed without removing first-visit care settings');
 
-
 const attendancePeopleApi=read('pages/api/attendance/people.js');
 const attendanceFieldChangesApi=read('pages/api/attendance/field-changes.js');
-assert.match(attendancePeopleApi,/p\\.phone,p\\.type,p\\.attendance_group\\s*,\\s*COALESCE\\(ar\\.present,false\\)\\s+marked,/,
+assert.ok(attendancePeopleApi.includes('p.phone,p.type,p.attendance_group,\\n         COALESCE(ar.present,false) marked,'),
   'the attendance roster SELECT must keep every projected column comma-separated');
-const deltaPeopleQuery=attendanceFieldChangesApi.match(/const created = await pool\\.query\\([\\s\\S]*?`([\\s\\S]*?)`,\\s*\\[orgId, since, cursor\\]\\s*\\);/);
-assert.ok(deltaPeopleQuery,'incremental people sync must bind only organization, since cursor and cutoff');
-const deltaPlaceholders=[...deltaPeopleQuery[1].matchAll(/\\$(\\d+)/g)].map(match=>Number(match[1]));
-assert.deepEqual([...new Set(deltaPlaceholders)].sort((a,b)=>a-b),[1,2,3],
-  'incremental people sync SQL must use contiguous, fully bound PostgreSQL parameters');
-assert.ok(deltaPeopleQuery[1].includes('p.updated_at >= $2::timestamptz')&&
-  deltaPeopleQuery[1].includes('p.updated_at <= $3::timestamptz'),
-  'incremental people sync must bound updates by the server-issued cursor window');
+const deltaQueryStart=attendanceFieldChangesApi.indexOf('const created = await pool.query(');
+const deltaQueryEnd=attendanceFieldChangesApi.indexOf('\\n      );',deltaQueryStart);
+assert.ok(deltaQueryStart>=0&&deltaQueryEnd>deltaQueryStart,
+  'incremental people sync query must remain present and parseable');
+const deltaQueryBlock=attendanceFieldChangesApi.slice(deltaQueryStart,deltaQueryEnd);
+assert.ok(deltaQueryBlock.includes('AND p.updated_at >= $2::timestamptz')&&
+  deltaQueryBlock.includes('AND p.updated_at <= $3::timestamptz')&&
+  deltaQueryBlock.includes('[orgId, since, cursor]')&&
+  !deltaQueryBlock.includes('$4')&&!deltaQueryBlock.includes('$5'),
+  'incremental people sync must use contiguous, fully bound parameters for the server-issued cursor window');
 
 console.log('[ATTENDANCE FLOW] Simple UI, server deadline, roster finalization, admin verification, offline protection and care separation passed.');

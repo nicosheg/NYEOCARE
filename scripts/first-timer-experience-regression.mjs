@@ -298,4 +298,28 @@ assert.ok(dailyQueue.includes("NOT IN('scan_review_required','new_person_welcome
 assert.ok(contactPreference.includes('persistDoNotContact')&&contactPreference.includes('explicitLaterAllow'),
   'shared contact preference writes and later explicit permission changes must use one canonical writer');
 
+
+assert.ok(
+  !queue.includes("for(const [step,stepState] of [['understand',item.step1],['contact',item.step2]])") &&
+  queue.includes("const startStep=async step=>") &&
+  queue.includes("request({action:'claim',journey_id:selected.id,step})"),
+  'opening a visitor must not claim both steps; operators must explicitly claim only the step they are handling'
+);
+assert.ok(queue.includes("Start Step 1")&&queue.includes("Start Step 2")&&
+  queue.includes("const ownsStepClaim=step=>")&&queue.includes("const anotherOperatorHasStep=step=>"),
+  'each step must expose its own claim state and independent start action');
+assert.ok(queue.includes("Start this step before saving. Your claim applies only to this step.")&&
+  queue.includes("!ownsStepClaim('understand')")&&queue.includes("!ownsStepClaim('contact')"),
+  'an operator cannot edit, dismiss or save a step unless they hold that exact step claim');
+assert.ok(queue.includes("setInterval(renew,45000)")&&
+  queue.includes("document.visibilityState!=='visible'")&&
+  queue.includes("INTERVAL '3 minutes'"),
+  'active operators renew claims while viewing the visitor; hidden tabs allow the temporary lease to expire');
+assert.ok(service.includes("keyForClaim(journey.id, step)")&&
+  service.includes("lockKey(organizationId, journeyId, step)")&&
+  service.includes("FIRST_TIMER_STEP_CLAIM_TAKEN_OVER"),
+  'Step 1 and Step 2 claims must be isolated by step and support audited takeover');
+assert.ok(queue.includes("await load(true)")&&queue.includes("anotherOperatorHasStep(step)"),
+  'the client must refresh authoritative claim ownership and prevent accidental simultaneous editing');
+
 console.log('[FIRST-TIMER] 50 language cases and end-to-end source contracts passed.');

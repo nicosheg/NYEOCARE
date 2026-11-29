@@ -53,6 +53,34 @@ export default function FirstTimerAttentionQueue({compact=false}) {
 
   useEffect(()=>{load();const timer=setInterval(()=>load(true),15000);return()=>clearInterval(timer)},[load]);
 
+  // Keep a claim alive only while its owner is actively viewing this visitor.
+  // Hidden tabs stop renewing, so abandoned work becomes available after the 3-minute lease.
+  useEffect(()=>{
+    const journeyId=selected?.id;
+    const actorId=operator?.id;
+    const heldSteps=['understand','contact'].filter(step=>
+      Boolean(selected?.claims?.[step]?.actor_id)&&String(selected.claims[step].actor_id)===String(actorId)
+    );
+    if(!journeyId||!actorId||!heldSteps.length)return;
+    let active=true;
+    const renew=async()=>{
+      if(typeof document!=='undefined'&&document.visibilityState!=='visible')return;
+      try{
+        const auth=await getClientSession();
+        if(!active||!auth?.access_token)return;
+        const responses=await Promise.all(heldSteps.map(step=>fetch('/api/aria/first-timer',{
+          method:'POST',
+          headers:{'Content-Type':'application/json',Authorization:'Bearer '+auth.access_token},
+          body:JSON.stringify({action:'claim',journey_id:journeyId,step})
+        })));
+        if(!active)return;
+        if(responses.some(response=>!response.ok))await load(true);
+      }catch{if(active)await load(true)}
+    };
+    const timer=setInterval(renew,45000);
+    return()=>{active=false;clearInterval(timer)};
+  },[selected?.id,operator?.id,selected?.claims?.understand?.actor_id,selected?.claims?.contact?.actor_id,load]);
+
   const request=async(payload)=>{
     const auth=await getClientSession();
     if(!auth?.access_token)throw new Error('Your sign-in session expired. Sign in again.');
@@ -76,14 +104,7 @@ export default function FirstTimerAttentionQueue({compact=false}) {
     setNote(item.note||'');
     setPreference(item.step2?.contact_preference||'');
     setNotice('');setError('');
-    for(const [step,stepState] of [['understand',item.step1],['contact',item.step2]]) {
-      if(stepState?.status==='dismissed')continue;
-      try{
-        await request({action:'claim',journey_id:item.id,step});
-      }catch(e){
-        if(e.status!==409){setError(e.message);break}
-      }
-    }
+    // Opening a visitor is read-only. Operators claim only the individual step they intend to handle.
     await load(true);
   };
 
@@ -106,6 +127,30 @@ export default function FirstTimerAttentionQueue({compact=false}) {
     if(current)void releaseClaims(current);
   };
 
+  const ownsStepClaim=step=>{
+    const actorId=selected?.claims?.[step]?.actor_id;
+    return Boolean(actorId)&&String(actorId)===String(operator?.id);
+  };
+  const anotherOperatorHasStep=step=>{
+    const actorId=selected?.claims?.[step]?.actor_id;
+    return Boolean(actorId)&&String(actorId)!==String(operator?.id);
+  };
+
+  const startStep=async step=>{
+    if(!selected||busy)return;
+    if(anotherOperatorHasStep(step)){
+      setError((selected.claims?.[step]?.actor_name||'Another operator')+' is handling this step. Take over only when you have agreed to do so.');
+      return;
+    }
+    setBusy('claim:'+step);setError('');setNotice('');
+    try{
+      await request({action:'claim',journey_id:selected.id,step});
+      setNotice(step==='understand'?'You are handling Step 1. Step 2 remains independently available.':'You are handling Step 2. Step 1 remains independently available.');
+      await load(true);
+    }catch(e){setError(e.message||'This step could not be started.');await load(true)}
+    finally{setBusy('')}
+  };
+
   const takeOver=async(step)=>{
     if(!selected||busy)return;
     setBusy('takeover:'+step);setError('');setNotice('');
@@ -119,7 +164,11 @@ export default function FirstTimerAttentionQueue({compact=false}) {
   const saveStep=async(step,status='completed')=>{
     if(!selected||busy)return;
     const claim=selected.claims?.[step];
-    if(claim&&String(claim.actor_id)!==String(operator?.id)){
+    if(!claim){
+      setError('Start this step before saving. Your claim applies only to this step.');
+      return;
+    }
+    if(String(claim.actor_id)!==String(operator?.id)){
       setError((claim.actor_name||'Another operator')+' is handling this step. Take over before saving.');
       return;
     }
@@ -189,17 +238,19 @@ export default function FirstTimerAttentionQueue({compact=false}) {
         <div className="ftSteps">
           <section className="ftStep">
             <div className="ftStepHeading"><span>STEP 1</span><strong>Understand {selected.person_name}</strong><em>{statusLabel(selected.step1?.status||'unanswered')}</em></div>
+            {!ownsStepClaim('understand')&&!anotherOperatorHasStep('understand')&&selected.step1?.status!=='dismissed'&&<button type="button" className="ftStartStep" disabled={busy!==''} onClick={()=>startStep('understand')}>{busy==='claim:understand'?'Starting…':selected.step1?.status==='completed'?'Edit Step 1':'Start Step 1'}</button>}
+            {ownsStepClaim('understand')&&<div className="ftOwnClaim">You are handling Step 1. This does not reserve Step 2.</div>}
             <p className="ftPrompt">Have a friendly conversation to understand what brought {selected.person_name.split(' ')[0]} today. You could ask:</p>
             <blockquote>"{selected.person_name.split(' ')[0]}, we'd love to know, are you just visiting today, looking for a church to call home, or exploring what we're about?"</blockquote>
             <label className="ftFieldLabel">What best describes the visitor's response?</label>
             <div className="ftChoices">
-              {INTENTIONS.map(([value,label])=><label className={'ftChoice '+(intent===value?'ftChoiceSelected':'')} key={value}><input type="radio" name={'intent-'+selected.id} checked={intent===value} onChange={()=>setIntent(value)} disabled={selected.step1?.status==='dismissed'}/><span>{label}</span></label>)}
+              {INTENTIONS.map(([value,label])=><label className={'ftChoice '+(intent===value?'ftChoiceSelected':'')} key={value}><input type="radio" name={'intent-'+selected.id} checked={intent===value} onChange={()=>setIntent(value)} disabled={!ownsStepClaim('understand')||selected.step1?.status==='dismissed'}/><span>{label}</span></label>)}
             </div>
             <label className="ftFieldLabel" htmlFor={'ft-note-'+selected.id}>Anything else worth remembering? <span>(Optional)</span></label>
-            {selected.note_hidden?<p className="ftPrivateNote">A private note was recorded by another authorised operator. Its contents are restricted to its author and authorised leadership.</p>:<textarea id={'ft-note-'+selected.id} value={note} onChange={event=>setNote(event.target.value)} disabled={selected.step1?.status==='dismissed'} maxLength={1200} rows={3} placeholder="A short note, if useful. Leave blank when there is nothing else to remember."/>}
+            {selected.note_hidden?<p className="ftPrivateNote">A private note was recorded by another authorised operator. Its contents are restricted to its author and authorised leadership.</p>:<textarea id={'ft-note-'+selected.id} value={note} onChange={event=>setNote(event.target.value)} disabled={!ownsStepClaim('understand')||selected.step1?.status==='dismissed'} maxLength={1200} rows={3} placeholder="A short note, if useful. Leave blank when there is nothing else to remember."/>}
             <div className="ftStepActions">
-              <button type="button" className="ftPrimary" disabled={busy!==''||!intent||selected.step1?.status==='dismissed'||(selected.step1?.status==='completed'&&intent===selected.step1?.visit_intention&&note===(selected.note||''))} onClick={()=>saveStep('understand','completed')}>{busy==='understand'?'Saving…':selected.step1?.status==='completed'?'Update understanding':'Done — continue'}</button>
-              <button type="button" className="ftTextButton" disabled={busy!==''||['completed','dismissed'].includes(selected.step1?.status)} onClick={()=>saveStep('understand','dismissed')}>Dismiss this step</button>
+              <button type="button" className="ftPrimary" disabled={busy!==''||!ownsStepClaim('understand')||!intent||selected.step1?.status==='dismissed'||(selected.step1?.status==='completed'&&intent===selected.step1?.visit_intention&&note===(selected.note||''))} onClick={()=>saveStep('understand','completed')}>{busy==='understand'?'Saving…':selected.step1?.status==='completed'?'Update understanding':'Done — continue'}</button>
+              <button type="button" className="ftTextButton" disabled={busy!==''||!ownsStepClaim('understand')||['completed','dismissed'].includes(selected.step1?.status)} onClick={()=>saveStep('understand','dismissed')}>Dismiss this step</button>
             </div>
             {selected.claims?.understand&&String(selected.claims.understand.actor_id)!==String(operator?.id)&&<div className="ftClaim"> {selected.claims.understand.actor_name||'Another operator'} is handling this step. <button type="button" onClick={()=>takeOver('understand')}>{busy==='takeover:understand'?'Taking over…':'Take over'}</button></div>}
             {selected.interpretation&&<div className="ftInterpretation"><strong>ARIA understanding · {selected.interpretation.status==='understood'?'Understood':selected.interpretation.status==='interpretation_pending'?'Waiting to interpret':'Human review needed'}</strong><span>{selected.interpretation.status==='understood'?'The recorded response has a grounded interpretation.':(selected.interpretation.uncertainties||[]).join(' ')||'ARIA is not confident enough to make a recommendation.'}</span></div>}
@@ -207,15 +258,17 @@ export default function FirstTimerAttentionQueue({compact=false}) {
 
           <section className="ftStep">
             <div className="ftStepHeading"><span>STEP 2</span><strong>Respect {selected.person_name.split(' ')[0]}'s preference</strong><em>{statusLabel(selected.step2?.status||'unanswered')}</em></div>
+            {!ownsStepClaim('contact')&&!anotherOperatorHasStep('contact')&&selected.step2?.status!=='dismissed'&&<button type="button" className="ftStartStep" disabled={busy!==''} onClick={()=>startStep('contact')}>{busy==='claim:contact'?'Starting…':selected.step2?.status==='completed'?'Edit Step 2':'Start Step 2'}</button>}
+            {ownsStepClaim('contact')&&<div className="ftOwnClaim">You are handling Step 2. This does not reserve Step 1.</div>}
             <p className="ftPrompt">Would you be comfortable with someone from our team reaching out to you after today?</p>
             <div className="ftChoices">
-              {PREFERENCES.map(([value,label])=><label className={'ftChoice '+(preference===value?'ftChoiceSelected':'')} key={value}><input type="radio" name={'pref-'+selected.id} checked={preference===value} onChange={()=>setPreference(value)} disabled={selected.step2?.status==='dismissed'||(selected.step2?.status==='completed'&&selected.step2?.contact_preference!=='not_asked'&&value==='not_asked')}/><span>{label}</span></label>)}
+              {PREFERENCES.map(([value,label])=><label className={'ftChoice '+(preference===value?'ftChoiceSelected':'')} key={value}><input type="radio" name={'pref-'+selected.id} checked={preference===value} onChange={()=>setPreference(value)} disabled={!ownsStepClaim('contact')||selected.step2?.status==='dismissed'||(selected.step2?.status==='completed'&&selected.step2?.contact_preference!=='not_asked'&&value==='not_asked')}/><span>{label}</span></label>)}
             </div>
             <div className="ftPermissionNote">Only record permission when the visitor explicitly agrees. A phone number or a prayer request is not permission.</div>
             <div className="ftClosingWords">"Thank you for visiting, {selected.person_name.split(' ')[0]}. You're always welcome here."</div>
             <div className="ftStepActions">
-              <button type="button" className="ftPrimary" disabled={busy!==''||!preference||selected.step2?.status==='dismissed'||(selected.step2?.status==='completed'&&preference===selected.step2?.contact_preference)} onClick={()=>saveStep('contact','completed')}>{busy==='contact'?'Saving…':selected.step2?.status==='completed'?'Update preference':'Save preference'}</button>
-              <button type="button" className="ftTextButton" disabled={busy!==''||['completed','dismissed'].includes(selected.step2?.status)} onClick={()=>saveStep('contact','dismissed')}>Dismiss this guidance</button>
+              <button type="button" className="ftPrimary" disabled={busy!==''||!ownsStepClaim('contact')||!preference||selected.step2?.status==='dismissed'||(selected.step2?.status==='completed'&&preference===selected.step2?.contact_preference)} onClick={()=>saveStep('contact','completed')}>{busy==='contact'?'Saving…':selected.step2?.status==='completed'?'Update preference':'Save preference'}</button>
+              <button type="button" className="ftTextButton" disabled={busy!==''||!ownsStepClaim('contact')||['completed','dismissed'].includes(selected.step2?.status)} onClick={()=>saveStep('contact','dismissed')}>Dismiss this guidance</button>
             </div>
             {selected.claims?.contact&&String(selected.claims.contact.actor_id)!==String(operator?.id)&&<div className="ftClaim">{selected.claims.contact.actor_name||'Another operator'} is handling this step. <button type="button" onClick={()=>takeOver('contact')}>{busy==='takeover:contact'?'Taking over…':'Take over'}</button></div>}
           </section>
@@ -261,6 +314,8 @@ export default function FirstTimerAttentionQueue({compact=false}) {
       .ftStep textarea{box-sizing:border-box;width:100%;min-height:68px;resize:vertical;padding:9px;border:1px solid rgba(255,255,255,.11);border-radius:9px;background:rgba(0,0,0,.2);color:white;font:inherit;font-size:10px;line-height:1.45}
       .ftPrivateNote,.ftPermissionNote{padding:8px;border-radius:8px;background:rgba(214,184,106,.05);color:rgba(255,255,255,.55);font-size:9px;line-height:1.4}
       .ftPermissionNote{margin-top:10px}.ftClosingWords{margin-top:12px;padding:10px;border-top:1px solid rgba(255,255,255,.07);color:#e4d5b5;font-size:10px;line-height:1.5;font-style:italic}
+      .ftStartStep{width:100%;min-height:36px;margin-top:9px;padding:0 10px;border:1px dashed rgba(214,184,106,.35);border-radius:9px;background:rgba(214,184,106,.045);color:#efdfb7;font-size:10px;font-weight:650;text-align:left;cursor:pointer}.ftStartStep:disabled{opacity:.5;cursor:wait}
+      .ftOwnClaim{margin-top:8px;color:#a9dfbe;font-size:9px;line-height:1.35}
       .ftStepActions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:11px}.ftPrimary{min-height:39px;padding:0 12px;border:1px solid rgba(214,184,106,.32);border-radius:9px;background:linear-gradient(135deg,rgba(214,184,106,.22),rgba(214,184,106,.08));color:#f2e3bd;font-size:10px;font-weight:700;cursor:pointer}.ftPrimary:disabled{opacity:.45;cursor:not-allowed}
       .ftTextButton{min-height:36px;padding:0 5px;border:0;background:none;color:rgba(255,255,255,.48);font-size:9px;text-decoration:underline;cursor:pointer}
       .ftClaim{margin-top:9px;padding:8px;border-radius:8px;background:rgba(214,184,106,.06);color:#e6d5aa;font-size:9px}.ftClaim button{margin-left:5px;border:0;background:none;color:#f2dfac;text-decoration:underline;font-size:9px;cursor:pointer}

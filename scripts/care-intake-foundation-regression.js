@@ -80,10 +80,10 @@ assert.ok(intake.includes('prayer_request') && intake.includes('personal_need') 
   'intake must support core care signal categories and consent/contact preferences');
 assert.ok(intake.includes("detailsPermitted ? statementInput || null : null") &&
   intake.includes("if (storedEvent.person_id && savedPermission === 'do_not_contact')") &&
-  intake.includes("UPDATE person_communications") &&
-  intake.includes("UPDATE aria_actions") &&
-  intake.includes("UPDATE aria_daily_queue_items"),
-  'declined consent must withhold narrative and a no-contact request must suppress drafts, actions and queue items');
+  contactPreference.includes("UPDATE person_communications") &&
+  contactPreference.includes("UPDATE aria_actions") &&
+  contactPreference.includes("UPDATE aria_daily_queue_items"),
+  'declined consent must withhold narrative and the shared no-contact service must suppress drafts, actions and queue items');
 assert.ok(intake.includes('isOrganizationOperator(req.user?.role)') &&
   intake.includes("e.privacy_class='standard'") &&
   intake.includes("e.privacy_class='sensitive'") &&

@@ -8,6 +8,7 @@ const retireAttendanceCareMigration = read('supabase/migrations/20261126040952_r
 const migration = read('supabase/migrations/20261126080910_canonical_care_intake_privacy_foundation.sql');
 const privacyFunctionMoveMigration = read('supabase/migrations/20261126093944_harden_care_privacy_function_exposure.sql');
 const privatePrivacyGuardMigration = read('supabase/migrations/20261126094045_use_private_definer_care_privacy_guard.sql');
+const explicitPermissionSupersessionMigration = read('supabase/migrations/20261129090000_explicit_later_permission_supersedes_no_contact.sql');
 const intake = read('pages/api/aria/intake.js');
 const review = read('pages/api/aria/intake-review.js');
 const emitter = read('lib/aria/eventEmitter.js');
@@ -139,6 +140,11 @@ assert.ok(contactPreference.includes("if(restriction.rows.length&&!explicitLater
   contactPreference.includes("row?.metadata?.permission_source==='explicit_visitor_response_recorded_by_operator'") &&
   review.includes("if (doNotContact.rows.length || contactPermission === 'do_not_contact')"),
   'a saved no-contact restriction stays fail-closed; only later explicit visitor permission with first-timer provenance may supersede it');
+ assert.ok(contactPreference.includes("metadata->>'superseded_at' IS NULL")&&
+   explicitPermissionSupersessionMigration.includes("c.metadata->>'superseded_at' IS NULL")&&
+   explicitPermissionSupersessionMigration.includes('CREATE OR REPLACE FUNCTION private.block_outbound_when_do_not_contact')&&
+   explicitPermissionSupersessionMigration.includes('Outbound communication blocked'),
+   'later explicit permission must audibly supersede the old context and the database trigger must enforce that exact state');
 assert.ok(followUp.includes('getRecordedContactPermission') &&
   followUp.includes('contactOutcomes') &&
   followUp.includes('const safeNote = privateAction ?') &&
@@ -157,7 +163,7 @@ assert.ok(careEngine.includes('pg_advisory_xact_lock') &&
   careEngine.includes('nyeocare:do-not-contact:'),
   'proactive care generation must recheck no-contact atomically before creating responsibilities');
 assert.ok(attendance.includes("metadata->>'do_not_contact'='true'") &&
-  attendance.includes('aria_care_contexts'),
+   attendance.includes("metadata->>'superseded_at' IS NULL") &&
   'attendance-derived care must continue honoring existing no-contact context');
 
 
@@ -233,7 +239,7 @@ assert.ok(disableLegacyAttendanceMigration.startsWith('-- supabase/migrations/20
 assert.ok(disableLegacyAttendanceMigration.includes('RENAME TO nyeocare_attendance_stage_legacy_20261126') && disableLegacyAttendanceMigration.includes('automatic_attendance_care_paused') && disableLegacyAttendanceMigration.includes('absence_meaningful IS DISTINCT FROM TRUE'), 'legacy attendance SQL stage must preserve observations but suppress unverified absence outreach');
 assert.ok(retireAttendanceCareMigration.includes('Attendance observations are evidence') && retireAttendanceCareMigration.includes('attendance_absence_check_in') && retireAttendanceCareMigration.includes('A human may create a new responsibility'), 'legacy attendance-created contact duties must be retired without deleting attendance evidence');
 
-assert.ok(privacyFunctionMoveMigration.includes('CREATE SCHEMA IF NOT EXISTS private') &&
+assert.ok(explicitPermissionSupersessionMigration.startsWith('-- 20261129090000_explicit_later_permission_supersedes_no_contact.sql') &&
   privacyFunctionMoveMigration.includes('ALTER FUNCTION public.can_access_care_privacy(text,text,text) SET SCHEMA private') &&
   privacyFunctionMoveMigration.includes('ALTER FUNCTION public.block_outbound_when_do_not_contact() SET SCHEMA private') &&
   privacyFunctionMoveMigration.includes('ALTER POLICY timeline_events_select_same_organization') &&

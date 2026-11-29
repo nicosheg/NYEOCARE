@@ -33,7 +33,7 @@ const cases=[
   ['negative','No need to call me about this.','declined'],
   ['negative','Please leave me alone; I will come around if I need help.','declined'],
   ['negative',"Don't reach out to me on WhatsApp.",'declined'],
-  ['negative','Do not send a message to my number.','declined'],
+  ['negative','Do not message me on this number.','declined'],
   ['negative',"I do not want follow-up calls.",'declined'],
   ['negative',"I won't appreciate calls or messages.",'declined'],
   ['negative','I am not comfortable being contacted by the church.','declined'],

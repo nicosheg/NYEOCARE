@@ -11,6 +11,7 @@ const attendanceProcessor=read('lib/aria/attendanceProcessor.js');
 const oldWelcomeApi=read('pages/api/attendance/first-visit-welcome.js');
 const service=read('lib/aria/firstTimerService.js');
 const interpreter=read('lib/aria/firstTimerInterpreter.js');
+const evidenceInterpreter=read('lib/aria/firstTimerEvidence.js');
 const queue=read('components/FirstTimerAttentionQueue.js');
 const home=read('components/WorkToday.js');
 const leadership=read('components/CareLeadershipPanel.js');
@@ -156,10 +157,10 @@ assert.ok(service.includes('privacyClass:')&&service.includes('FIRST_TIMER_PRIVA
 assert.ok(service.includes('persistDoNotContact')&&service.includes("contactPreference==='yes'")&&
   service.includes("contactPreference==='no'")&&service.includes("contactPreference==='not_asked'")===false,
   'explicit yes/no must update canonical preference truth while not-asked remains unknown');
-assert.ok(interpreter.includes('generateText')&&interpreter.includes('sensitivePattern.test(source)')&&
-  interpreter.includes('note_sent_to_model: false')&&interpreter.includes('Nigerian English')&&
-  interpreter.includes('exact source substring'),
-  'AI interpretation must preserve evidence, handle sensitive notes without sending them to the model, and support Nigerian English');
+assert.ok(interpreter.includes('generateText')&&interpreter.includes('sensitiveSummary.restricted')&&
+  evidenceInterpreter.includes('sensitivePattern.test(source)')&&interpreter.includes('note_sent_to_model: false')&&
+  interpreter.includes('Nigerian English')&&interpreter.includes('exact source substring'),
+  'AI interpretation must preserve evidence, keep sensitive notes out of the model, and support Nigerian English');
 assert.ok(queueApi.includes('withOrg')&&queueApi.includes('isOrganizationOperator')&&
   queueApi.includes('listFirstTimerJourneys')&&queueApi.includes('claimFirstTimerStep')&&
   queueApi.includes('saveFirstTimerStep'),

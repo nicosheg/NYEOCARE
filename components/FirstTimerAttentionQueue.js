@@ -77,7 +77,7 @@ export default function FirstTimerAttentionQueue({compact=false}) {
     setPreference(item.step2?.contact_preference||'');
     setNotice('');setError('');
     for(const [step,stepState] of [['understand',item.step1],['contact',item.step2]]) {
-      if(['completed','dismissed'].includes(stepState?.status))continue;
+      if(stepState?.status==='dismissed')continue;
       try{
         await request({action:'claim',journey_id:item.id,step});
       }catch(e){
@@ -193,12 +193,12 @@ export default function FirstTimerAttentionQueue({compact=false}) {
             <blockquote>"{selected.person_name.split(' ')[0]}, we'd love to know, are you just visiting today, looking for a church to call home, or exploring what we're about?"</blockquote>
             <label className="ftFieldLabel">What best describes the visitor's response?</label>
             <div className="ftChoices">
-              {INTENTIONS.map(([value,label])=><label className={'ftChoice '+(intent===value?'ftChoiceSelected':'')} key={value}><input type="radio" name={'intent-'+selected.id} checked={intent===value} onChange={()=>setIntent(value)} disabled={['completed','dismissed'].includes(selected.step1?.status)}/><span>{label}</span></label>)}
+              {INTENTIONS.map(([value,label])=><label className={'ftChoice '+(intent===value?'ftChoiceSelected':'')} key={value}><input type="radio" name={'intent-'+selected.id} checked={intent===value} onChange={()=>setIntent(value)} disabled={selected.step1?.status==='dismissed'}/><span>{label}</span></label>)}
             </div>
             <label className="ftFieldLabel" htmlFor={'ft-note-'+selected.id}>Anything else worth remembering? <span>(Optional)</span></label>
-            {selected.note_hidden?<p className="ftPrivateNote">A private note was recorded by another authorised operator. Its contents are restricted to its author and authorised leadership.</p>:<textarea id={'ft-note-'+selected.id} value={note} onChange={event=>setNote(event.target.value)} disabled={['completed','dismissed'].includes(selected.step1?.status)} maxLength={1200} rows={3} placeholder="A short note, if useful. Leave blank when there is nothing else to remember."/>}
+            {selected.note_hidden?<p className="ftPrivateNote">A private note was recorded by another authorised operator. Its contents are restricted to its author and authorised leadership.</p>:<textarea id={'ft-note-'+selected.id} value={note} onChange={event=>setNote(event.target.value)} disabled={selected.step1?.status==='dismissed'} maxLength={1200} rows={3} placeholder="A short note, if useful. Leave blank when there is nothing else to remember."/>}
             <div className="ftStepActions">
-              <button type="button" className="ftPrimary" disabled={busy!==''||!intent||['completed','dismissed'].includes(selected.step1?.status)} onClick={()=>saveStep('understand','completed')}>{busy==='understand'?'Saving…':selected.step1?.status==='completed'?'Update understanding':'Done — continue'}</button>
+              <button type="button" className="ftPrimary" disabled={busy!==''||!intent||selected.step1?.status==='dismissed'||(selected.step1?.status==='completed'&&intent===selected.step1?.visit_intention&&note===(selected.note||''))} onClick={()=>saveStep('understand','completed')}>{busy==='understand'?'Saving…':selected.step1?.status==='completed'?'Update understanding':'Done — continue'}</button>
               <button type="button" className="ftTextButton" disabled={busy!==''||['completed','dismissed'].includes(selected.step1?.status)} onClick={()=>saveStep('understand','dismissed')}>Dismiss this step</button>
             </div>
             {selected.claims?.understand&&String(selected.claims.understand.actor_id)!==String(operator?.id)&&<div className="ftClaim"> {selected.claims.understand.actor_name||'Another operator'} is handling this step. <button type="button" onClick={()=>takeOver('understand')}>{busy==='takeover:understand'?'Taking over…':'Take over'}</button></div>}

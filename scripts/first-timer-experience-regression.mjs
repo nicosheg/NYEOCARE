@@ -70,7 +70,9 @@ const cases=[
   ['positive','Okay, you can call me after work.','agreed'],
   ['positive','We would like someone to reach out to us.','agreed'],
   ['positive',"I don't mind receiving a message.",'agreed'],
-  ['unclear','Maybe later, let me think about it.','unclear'],
+  ['unclear','Maybe later, let me think about it.','not_stated'],
+  ['unclear','Maybe later about follow-up.','unclear'],
+  ['unclear','Not sure if someone can call yet.','unclear'],
   ['unclear',"I'm not sure yet.",'not_stated'],
   ['unclear',"We haven't asked him yet.",'not_stated'],
   ['unclear',"We haven't asked him about follow-up yet.",'not_asked'],
@@ -91,7 +93,9 @@ assert.equal(isContactPreferenceConflict("I'm not sure yet.",'yes'),false,'an un
 assert.equal(isContactPreferenceConflict('', 'yes'),false,'an explicit operator answer is valid when the note says nothing about contact');
 assert.equal(isContactPreferenceConflict("We haven't asked him about follow-up yet.",'not_asked'),false,'contact-specific not-asked evidence must match the not-asked selection');
 assert.equal(isContactPreferenceConflict("We haven't asked him about follow-up yet.",'yes'),true,'contact-specific not-asked evidence must not become contact permission');
-assert.equal(isContactPreferenceConflict('Maybe later, let me think about it.','yes'),true,'ambiguous timing must not be treated as permission');
+assert.equal(isContactPreferenceConflict('Maybe later, let me think about it.','yes'),false,'unrelated timing language must not override a separately recorded answer');
+assert.equal(isContactPreferenceConflict('Maybe later about follow-up.','not_asked'),false,'unclear contact evidence can be preserved as not asked');
+assert.equal(isContactPreferenceConflict('Maybe later about follow-up.','yes'),true,'unclear contact evidence must not become permission');
 assert.equal(isContactPreferenceConflict('He said he may be free next Sunday.','yes'),false,'unrelated context must not block an independently recorded answer');
 assert.equal(isContactPreferenceConflict("He said don't call, but you can text me.",'yes'),true,'channel-specific mixed consent must be clarified before saving');
 for(const [note,expected] of [

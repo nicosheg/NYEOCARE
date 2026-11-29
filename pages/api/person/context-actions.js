@@ -15,7 +15,7 @@ if(!person.rows.length)return res.status(404).json({error:'Person not found'});
 const p=person.rows[0],actions=[];
 const restriction=await pool.query(`SELECT 1 FROM aria_care_contexts
  WHERE organization_id=$1 AND person_id=$2 AND kind='other'
-   AND metadata->>'do_not_contact'='true'
+   AND metadata->>'do_not_contact'='true' AND metadata->>'superseded_at' IS NULL
    AND(ends_on IS NULL OR ends_on>=CURRENT_DATE)
  LIMIT 1`,[orgId,personId]);
 const doNotContact=restriction.rows.length>0;

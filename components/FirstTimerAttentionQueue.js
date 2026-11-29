@@ -77,8 +77,7 @@ export default function FirstTimerAttentionQueue({compact=false}) {
     setPreference(item.step2?.contact_preference||'');
     setNotice('');setError('');
     for(const [step,stepState] of [['understand',item.step1],['contact',item.step2]]) {
-      if(stepState?.status==='dismissed')continue;
-      if(step==='contact'&&stepState?.status==='dismissed')continue;
+      if(['completed','dismissed'].includes(stepState?.status))continue;
       try{
         await request({action:'claim',journey_id:item.id,step});
       }catch(e){

@@ -281,7 +281,8 @@ assert.ok(queue.includes('dismissed')&&queue.includes('History')&&queue.includes
   'completed and dismissed steps must remain distinct, with a compact shared multi-visitor queue');
 assert.ok(queue.includes("import ModalPortal from './ModalPortal'")&&queue.includes('<ModalPortal>')&&queue.includes('</ModalPortal>'),
   'the first-timer dialog must render through the shared modal portal to avoid parent stacking-context clipping');
-assert.ok(queue.includes("if(stepState?.status==='dismissed')continue;")&&
+assert.ok(queue.includes("selected.step1?.status==='dismissed'")&&
+  queue.includes("selected.step2?.status==='dismissed'")&&
   queue.includes("selected.step2?.status==='completed'?'Update preference':'Save preference'")&&
   queue.includes("selected.step1?.status==='completed'?'Update understanding'")&&
   service.includes("lockKey(organizationId,journeyId,'journey-write')")&&

@@ -163,8 +163,9 @@ assert.ok(careEngine.includes('pg_advisory_xact_lock') &&
   careEngine.includes('nyeocare:do-not-contact:'),
   'proactive care generation must recheck no-contact atomically before creating responsibilities');
 assert.ok(attendance.includes("metadata->>'do_not_contact'='true'") &&
-   attendance.includes("metadata->>'superseded_at' IS NULL") &&
-  'attendance-derived care must continue honoring existing no-contact context');
+  attendance.includes("metadata->>'superseded_at' IS NULL") &&
+  attendance.includes('aria_care_contexts'),
+  'attendance-derived care must continue honoring only active no-contact context');
 
 
 assert.ok(temporal.includes("e.privacy_class='standard'") &&

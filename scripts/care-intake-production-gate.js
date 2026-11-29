@@ -22,6 +22,7 @@ const files = {
   careMigration: read('supabase/migrations/20261126080910_canonical_care_intake_privacy_foundation.sql'),
   moveMigration: read('supabase/migrations/20261126093944_harden_care_privacy_function_exposure.sql'),
   guardMigration: read('supabase/migrations/20261126094045_use_private_definer_care_privacy_guard.sql'),
+  supersedeMigration: read('supabase/migrations/20261129082757_explicit_later_permission_supersedes_no_contact.sql'),
   spec: read('NYEO_SPEC.md')
 };
 
@@ -48,10 +49,10 @@ verify('identifiable care responsibility requires explicit consent', files.revie
 verify('restricted and sensitive responsibilities cannot be assigned to unauthorized roles', files.review.includes("intake.privacy_class === 'restricted'") && files.review.includes("intake.privacy_class === 'sensitive'") && files.review.includes('assignee.role'));
 verify('one stable action key prevents duplicate responsibilities per intake', files.review.includes("'care-intake:' + intakeEventId") && files.review.includes("action_key=$2") && files.review.includes("SELECT * FROM aria_actions"));
 verify('queue remains a projection of canonical aria_actions', files.review.includes('getDailyQueue') && !files.review.includes('CREATE TABLE'));
-verify('no-contact restriction is checked before any permission allowance', files.contact.indexOf("if(restriction.rows.length)return 'do_not_contact'") >= 0 && files.contact.indexOf("if(restriction.rows.length)return 'do_not_contact'") < files.contact.indexOf("if(actionMetadata?.contact_permission==='allowed'"));
+verify('no-contact stays fail-closed except a later explicit visitor answer with first-timer provenance', files.contact.includes("if(restriction.rows.length&&!explicitLaterAllow)return 'do_not_contact'") && files.contact.includes("row?.source==='first_timer_welcome'") && files.contact.includes("row?.metadata?.permission_source==='explicit_visitor_response_recorded_by_operator'") && files.contact.indexOf("if(restriction.rows.length&&!explicitLaterAllow)return 'do_not_contact'") < files.contact.indexOf("if(explicitLaterAllow||permission==='allowed'"));
 verify('no-contact suppresses drafts and outbound communication outcomes', files.draft.includes('getRecordedContactPermission') && files.draft.includes('No outreach draft can be created') && files.communication.includes('getRecordedContactPermission') && files.communication.includes("permission!=='allowed'"));
-verify('no-contact outcome and queue changes are retained transactionally', files.intake.includes('persistNoContact') && files.intake.includes('UPDATE person_communications') && files.intake.includes('UPDATE aria_actions') && files.intake.includes('UPDATE aria_daily_queue_items'));
-verify('database trigger blocks outbound messages after no-contact', files.careMigration.includes('block_outbound_when_do_not_contact_trigger') && files.careMigration.includes('Outbound communication blocked'));
+verify('no-contact outcome and queue changes are retained transactionally', files.intake.includes('persistDoNotContact') && files.contact.includes('UPDATE person_communications') && files.contact.includes('UPDATE aria_actions') && files.contact.includes('UPDATE aria_daily_queue_items'));
+verify('database trigger blocks outbound messages after no-contact but honours an explicitly superseded restriction', files.careMigration.includes('block_outbound_when_do_not_contact_trigger') && files.careMigration.includes('Outbound communication blocked') && files.supersedeMigration.includes("c.metadata->>'superseded_at' IS NULL"));
 verify('event history blocks deletion and evidence/provenance mutation', files.eventMigration.includes('protect_aria_event_history_trigger') && files.eventMigration.includes('ARIA historical events are immutable') && files.careMigration.includes('OLD.privacy_class IS DISTINCT FROM NEW.privacy_class') && files.careMigration.includes('OLD.consent_status IS DISTINCT FROM NEW.consent_status'));
 verify('private care never becomes a shared ARIA observation or memory', files.processor.includes("if(event.privacy_class&&event.privacy_class!=='standard')return null") && !observationMap.includes('CARE_INTAKE_RECORDED'));
 verify('private timeline and person journey reads apply privacy scope', files.journey.includes("e.privacy_class='restricted'") && files.journey.includes("e.privacy_class='sensitive'") && files.timeline.includes("COALESCE(t.metadata->>'privacy_class','standard')='standard'") && files.timeline.includes('delete safeMetadata.privacy_class'));
@@ -91,11 +92,12 @@ async function runLiveDatabaseAudit() {
       " 'timeline_requires_authenticated', NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='timeline_events' AND (roles @> ARRAY['anon']::name[] OR roles @> ARRAY['public']::name[])),",
       " 'care_context_server_only', EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='aria_care_contexts' AND policyname='aria_care_contexts_server_only_deny' AND qual='false' AND with_check='false'),",
       " 'outbound_no_contact_trigger', EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid='public.person_communications'::regclass AND tgname='block_outbound_when_do_not_contact_trigger' AND NOT tgisinternal),",
+      " 'outbound_no_contact_supersession', EXISTS (SELECT 1 FROM pg_trigger t JOIN pg_proc p ON p.oid=t.tgfoid WHERE t.tgrelid='public.person_communications'::regclass AND t.tgname='block_outbound_when_do_not_contact_trigger' AND NOT t.tgisinternal AND pg_get_functiondef(p.oid) LIKE '%superseded_at%'),",
       " 'consent_narrative_violations', (SELECT count(*)::int FROM public.aria_events WHERE type='CARE_INTAKE_RECORDED' AND ((person_id IS NOT NULL AND consent_status<>'granted') OR consent_status IN ('declined','withdrawn')) AND (NULLIF(metadata->'intake'->>'statement','') IS NOT NULL OR NULLIF(metadata->'intake'->>'summary','') IS NOT NULL)),",
       " 'duplicate_intake_responsibilities', (SELECT count(*)::int FROM (SELECT organization_id,action_metadata->>'source_intake_event_id' intake_id FROM public.aria_actions WHERE action_metadata->>'kind'='manual_care_responsibility' GROUP BY organization_id,action_metadata->>'source_intake_event_id' HAVING count(*)>1) d),",
       " 'care_actions_missing_provenance', (SELECT count(*)::int FROM public.aria_actions WHERE action_metadata->>'kind'='manual_care_responsibility' AND (NULLIF(action_metadata->>'source_intake_event_id','') IS NULL OR NULLIF(action_metadata->>'assigned_user_id','') IS NULL OR NULLIF(action_metadata->>'due_date','') IS NULL)),",
       " 'private_event_observation_leaks', (SELECT count(*)::int FROM public.aria_events e JOIN public.aria_observations o ON o.organization_id=e.organization_id AND (o.evidence->>'source_id'=e.id::text OR o.metadata->>'source_event_id'=e.id::text) WHERE e.type='CARE_INTAKE_RECORDED' AND e.privacy_class<>'standard'),",
-      " 'no_contact_open_drafts', (SELECT count(*)::int FROM public.aria_care_contexts c JOIN public.person_communications pc ON pc.organization_id=c.organization_id AND pc.person_id=c.person_id WHERE c.kind='other' AND c.metadata->>'do_not_contact'='true' AND (c.ends_on IS NULL OR c.ends_on>=CURRENT_DATE) AND pc.direction='outbound' AND pc.status='draft'),",
+      " 'no_contact_open_drafts', (SELECT count(*)::int FROM public.aria_care_contexts c JOIN public.person_communications pc ON pc.organization_id=c.organization_id AND pc.person_id=c.person_id WHERE c.kind='other' AND c.metadata->>'do_not_contact'='true' AND c.metadata->>'superseded_at' IS NULL AND (c.ends_on IS NULL OR c.ends_on>=CURRENT_DATE) AND pc.direction='outbound' AND pc.status='draft'),",
       " 'intake_count', (SELECT count(*)::int FROM public.aria_events WHERE type='CARE_INTAKE_RECORDED'),",
       " 'review_count', (SELECT count(*)::int FROM public.aria_events WHERE type='CARE_INTAKE_REVIEWED'),",
       " 'manual_action_count', (SELECT count(*)::int FROM public.aria_actions WHERE action_metadata->>'kind'='manual_care_responsibility')",
@@ -112,7 +114,8 @@ async function runLiveDatabaseAudit() {
       'care_tables_rls',
       'timeline_requires_authenticated',
       'care_context_server_only',
-      'outbound_no_contact_trigger'
+      'outbound_no_contact_trigger',
+      'outbound_no_contact_supersession'
     ];
     for (const name of booleanChecks) {
       assert.equal(audit[name], true, '[CARE PRODUCTION GATE] live database guard failed: ' + name);

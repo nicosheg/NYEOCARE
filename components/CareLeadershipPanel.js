@@ -2,6 +2,7 @@
 import{useCallback,useEffect,useState}from'react';
 import{getClientSession}from'../lib/clientSession';
 import CareIntakeReview from './CareIntakeReview';
+import FirstTimerAttentionQueue from './FirstTimerAttentionQueue';
 
 const count=value=>Number(value||0).toLocaleString();
 const dueLabel=(date,today)=>{
@@ -88,6 +89,7 @@ export default function CareLeadershipPanel(){
    <div><strong>{count(summary.outcomes_recorded_7d)}</strong><span>Outcomes · 7d</span></div>
   </div>
   <CareIntakeReview operatorCandidates={careAssignees} today={today}/>
+  <FirstTimerAttentionQueue/>
   {(notice||error)&&<div className={error?'careTeamError':'careTeamNotice'} role="status">{error||notice}</div>}
 
   <section className="careSection">

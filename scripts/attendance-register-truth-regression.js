@@ -17,6 +17,7 @@ const files={
  attendanceUi:read('components/AttendanceModal.js'),
  fieldMode:read('lib/attendanceFieldMode.js'),
  attendanceProcessor:read('lib/aria/attendanceProcessor.js'),
+  firstTimerService:read('lib/aria/firstTimerService.js'),
  eventProcessor:read('lib/aria/eventProcessor.js'),
  dailyQueue:read('lib/dailyQueue.js'),
  peopleIntelligence:read('lib/aria/peopleIntelligence.js'),
@@ -145,10 +146,12 @@ assert.ok(files.correction.includes("COALESCE(action_metadata->>'first_visit_req
 
 assert.ok(files.attendanceProcessor.includes('ATTENDANCE_CARE_FOLLOW_UP_ENABLED = false')&&
   files.attendanceProcessor.includes("skipped:'attendance_care_follow_up_paused'")&&
-  files.attendanceProcessor.includes('async function createFirstVisitFollowUps')&&
+  files.attendanceProcessor.includes("import { createFirstTimerJourneys } from './firstTimerService'")&&
+  files.attendanceProcessor.includes('createFirstTimerJourneys(sessionId,orgId)')&&
+  !files.attendanceProcessor.includes('createFirstVisitFollowUps')&&
   files.attendanceProcessor.includes('async function createReturnSignals(sessionId,orgId) {')&&
   files.attendanceProcessor.includes('if(!ATTENDANCE_CARE_FOLLOW_UP_ENABLED)return {returning:0,actions:0,skipped:\'attendance_care_follow_up_paused\'};'),
-  'attendance-derived absence and return follow-ups must stay paused while first-visit care processing remains in place');
+  'attendance-derived absence and return follow-ups must stay paused while first-timer care uses the new confirmed-attendance journey');
 const observationMap=files.eventProcessor.match(/const OBSERVATION_MAP=\{([\s\S]*?)\n\};/)?.[1]||'';
 assert.ok(!/^\s*PERSON_CREATED\s*:/m.test(observationMap)&&
   /^\s*PARTICIPATION_CONFIRMED\s*:/m.test(observationMap)&&
@@ -164,12 +167,12 @@ assert.ok(files.peopleIntelligence.includes("if(type==='visitor'&&count===0)retu
 assert.ok(files.attendanceIntelligence.includes('WHEN participation_count=0 THEN NULL')&&
   !files.attendanceIntelligence.includes("WHEN participation_count=0 THEN 'welcome_and_onboard'"),
   'attendance intelligence must not suggest first-visit work with zero confirmed participation');
-assert.ok(files.attendanceProcessor.includes('async function createFirstVisitFollowUps')&&
-  files.attendanceProcessor.includes('JOIN target t ON t.id=pr.session_id')&&
-  files.attendanceProcessor.includes("pr.participation_type='attendance'")&&
-  files.attendanceProcessor.includes("lower(BTRIM(COALESCE(p.type,'')))='visitor'")&&
-  files.attendanceProcessor.includes("s.status='closed'"),
-  'first-visit follow-up must derive from a closed session and confirmed visitor participation');
+assert.ok(files.firstTimerService.includes("FROM sessions WHERE id=$1 AND organization_id=$2 AND status='closed'")&&
+  files.firstTimerService.includes("pr.participation_type='attendance'")&&
+  files.firstTimerService.includes('ar.present=true AND ar.confirmed=true')&&
+  files.firstTimerService.includes("lower(BTRIM(COALESCE(p.type,'')))='visitor'")&&
+  files.firstTimerService.includes('NOT EXISTS'),
+  'first-timer attention must derive from a closed session and confirmed first visitor participation');
 assert.ok(files.attendanceUi.includes("publishDataChange('attendance',{saved:true,session_id:session.session_id})"),
   'Home refresh must publish the saved flag only after the server confirms attendance save');
 assert.ok(files.activationMigration.includes("e.type='PERSON_CREATED'")&&

@@ -48,16 +48,12 @@ const fieldRosterApi = read('pages/api/attendance/field-roster.js');
 const fieldChangesApi = read('pages/api/attendance/field-changes.js');
 const fieldMode = read('lib/attendanceFieldMode.js');
 
-assert.match(
-  attendance,
-  /<strong style=\{compactViewport\?mobilePersonName:undefined\}>\{personDisplayName\(p\)\}<\/strong>/,
-  'The visible Attendance row must render the shared canonical display-name helper.'
+assert.ok(
+  attendance.includes("aria-label={p.marked?'Remove '+personDisplayName(p)+' from present':'Mark '+personDisplayName(p)+' present'}"),
+  'Attendance present controls must identify the same canonical person name to assistive technology.'
 );
-assert.match(
-  attendance,
-  /aria-label=\{\`Record in-person welcome for \$\{personDisplayName\(p\)\}\`\}/,
-  'Attendance accessibility labels must identify the same displayed person.'
-);
+assert.doesNotMatch(attendance,/Record in-person welcome/,
+  'first-visit welcome capture must live in the post-attendance ARIA journey, not a third attendance action.');
 assert.doesNotMatch(
   attendance,
   /<strong style=\{compactViewport\?mobilePersonName:undefined\}>\{p\.first_name\}\s*\{p\.last_name\|\|''\}/,

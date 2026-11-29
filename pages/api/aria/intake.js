@@ -4,6 +4,7 @@ import pool from '../../../lib/db';
 import { withOrg } from '../../../lib/apiHelpers';
 import { emitAriaEvent } from '../../../lib/aria/eventEmitter';
 import { isOrganizationOperator } from '../../../lib/attendance/access';
+import { persistDoNotContact } from '../../../lib/aria/contactPreference';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const CATEGORIES = new Set([
@@ -31,7 +32,6 @@ const CATEGORY_MINIMUM = {
   check_in: 'sensitive',
   general: 'sensitive'
 };
-const CONTACT_ACTION_TYPES = ['SEND_MESSAGE', 'CARE_FOLLOW_UP', 'FOLLOW_UP', 'CHECK_IN', 'CALL', 'VISIT', 'CARE_CONTACT'];
 
 const clean = (value, max = 1800) => String(value ?? '').replace(/\u0000/g, '').trim().slice(0, max);
 const validPrivacyForRole = (privacyClass, role, actorId, eventActorId) => {
@@ -40,99 +40,6 @@ const validPrivacyForRole = (privacyClass, role, actorId, eventActorId) => {
   if (privacyClass === 'sensitive') return ['owner', 'admin', 'leader'].includes(role);
   return ['owner', 'admin'].includes(role);
 };
-
-async function persistNoContact(client, organizationId, personId, actorId, actorRole, intakeEvent, privacyClass, consentStatus) {
-  await client.query("SELECT pg_advisory_xact_lock(hashtextextended('nyeocare:daily-queue:'||$1,0))", [organizationId]);
-  await client.query(
-    'SELECT pg_advisory_xact_lock(hashtextextended($1,0))',
-    ['nyeocare:do-not-contact:' + organizationId + ':' + personId]
-  );
-
-  const existing = await client.query(
-    `SELECT id FROM aria_care_contexts
-     WHERE organization_id=$1 AND person_id=$2 AND kind='other'
-       AND metadata->>'do_not_contact'='true'
-       AND (ends_on IS NULL OR ends_on>=CURRENT_DATE)
-     ORDER BY created_at DESC LIMIT 1`,
-    [organizationId, personId]
-  );
-
-  if (!existing.rows.length) {
-    await client.query(
-      `INSERT INTO aria_care_contexts(
-        organization_id,person_id,kind,starts_on,ends_on,service_type,note,metadata,created_by
-      ) VALUES($1,$2,'other',CURRENT_DATE,NULL,NULL,$3,$4::jsonb,$5)`,
-      [
-        organizationId,
-        personId,
-        'Person asked the organization not to initiate further contact.',
-        JSON.stringify({
-          do_not_contact: true,
-          source: 'care_intake',
-          source_event_id: intakeEvent.id,
-          human_reported: true
-        }),
-        actorId
-      ]
-    );
-  }
-
-  await emitAriaEvent({
-    organizationId,
-    personId,
-    type: 'COMMUNICATION_PREFERENCE_CHANGED',
-    source: 'care_intake',
-    actorId,
-    actorRole,
-    evidenceKind: 'human_report',
-    verificationStatus: 'reported',
-    confidence: 1,
-    privacyClass: privacyClass === 'restricted' ? 'restricted' : 'sensitive',
-    consentStatus,
-    eventKey: 'care-contact-preference:' + intakeEvent.id,
-    metadata: {
-      contact_preference: 'do_not_contact',
-      source_intake_event_id: intakeEvent.id,
-      summary: 'Person asked the organization not to initiate further contact.'
-    }
-  }, client);
-
-  await client.query(
-    `UPDATE person_communications
-     SET status='cancelled',
-         metadata=COALESCE(metadata,'{}'::jsonb)||jsonb_build_object('cancelled_by_do_not_contact',true),
-         updated_at=NOW()
-     WHERE organization_id=$1 AND person_id=$2 AND direction='outbound' AND status='draft'`,
-    [organizationId, personId]
-  );
-
-  await client.query(
-    `UPDATE aria_actions
-     SET status='cancelled',
-         failure_reason='Person requested no further organization-initiated contact.',
-         updated_at=NOW()
-     WHERE organization_id=$1 AND person_id=$2
-       AND status IN('proposed','approved','executing')
-       AND upper(type)=ANY($3::text[])`,
-    [organizationId, personId, CONTACT_ACTION_TYPES]
-  );
-
-  await client.query(
-    `UPDATE aria_daily_queue_items q
-     SET status='dismissed',
-         completed_at=COALESCE(q.completed_at,NOW()),
-         updated_at=NOW()
-     FROM aria_actions a
-     WHERE q.organization_id=a.organization_id
-       AND q.source_id=a.id::text
-       AND q.task_kind IN('follow_up','action')
-       AND q.status IN('pending','deferred')
-       AND a.organization_id=$1 AND a.person_id=$2
-       AND a.status='cancelled'
-       AND upper(a.type)=ANY($3::text[])`,
-    [organizationId, personId, CONTACT_ACTION_TYPES]
-  );
-}
 
 async function listIntake(req, res) {
   if (!isOrganizationOperator(req.user?.role)) return res.status(403).json({ error: 'Organization operator access is required.' });
@@ -312,16 +219,17 @@ async function createIntake(req, res) {
 
     const savedPermission = storedEvent.metadata?.intake?.contact_permission;
     if (storedEvent.person_id && savedPermission === 'do_not_contact') {
-      await persistNoContact(
-        client,
+      await persistDoNotContact(client,{
         organizationId,
-        storedEvent.person_id,
-        req.user.id,
-        req.user.role,
-        storedEvent,
-        storedEvent.privacy_class || privacyClass,
-        storedEvent.consent_status || consentStatus
-      );
+        personId:storedEvent.person_id,
+        actorId:req.user.id,
+        actorRole:req.user.role,
+        source:'care_intake',
+        sourceType:'intake',
+        sourceId:storedEvent.id,
+        privacyClass:storedEvent.privacy_class||privacyClass,
+        consentStatus:storedEvent.consent_status||consentStatus
+      });
     }
 
     await client.query('COMMIT');

@@ -214,7 +214,7 @@ async function handler(req, res) {
       const doNotContact = await client.query(
         `SELECT 1 FROM aria_care_contexts
          WHERE organization_id=$1 AND person_id=$2 AND kind='other'
-           AND metadata->>'do_not_contact'='true'
+           AND metadata->>'do_not_contact'='true' AND metadata->>'superseded_at' IS NULL
            AND (ends_on IS NULL OR ends_on>=CURRENT_DATE)
          LIMIT 1`,
         [organizationId, linkedPersonId]

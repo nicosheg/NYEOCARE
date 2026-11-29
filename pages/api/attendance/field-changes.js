@@ -84,39 +84,7 @@ export default withOrg(async function handler(req, res) {
     let attendance = [];
     if (since) {
       const created = await pool.query(
-        `SELECT p.id, p.first_name, p.last_name, p.display_name, p.phone, p.type, p.attendance_group, p.created_at, p.updated_at,
-           CASE WHEN lower(BTRIM(COALESCE(p.type,''))) = 'visitor'
-             AND NOT EXISTS (
-               SELECT 1 FROM participation_records previous
-               WHERE previous.organization_id = p.organization_id
-                 AND previous.person_id = p.id
-                 AND previous.participation_type = 'attendance'
-                 AND previous.session_id IS DISTINCT FROM $2::uuid
-                 AND previous.occurred_at < $4::timestamptz
-             )
-             AND NOT EXISTS (
-               SELECT 1
-               FROM attendance_records prior
-               LEFT JOIN sessions prior_session
-                 ON prior_session.id = prior.session_id
-                AND prior_session.organization_id = prior.organization_id
-               WHERE prior.organization_id = p.organization_id
-                 AND prior.people_id = p.id
-                 AND prior.present = true
-                 AND prior.confirmed = true
-                 AND prior.session_id IS DISTINCT FROM $2::uuid
-                 AND COALESCE(prior_session.started_at, prior.attendance_date::timestamptz, prior.marked_at) < $4::timestamptz
-             )
-             THEN true ELSE false END AS first_visit_candidate,
-           EXISTS (
-             SELECT 1 FROM care_feedback wf
-             WHERE wf.organization_id = p.organization_id
-               AND wf.person_id = p.id
-               AND wf.context->>'source' = 'first_visit_welcome_during_attendance'
-               AND wf.context->>'session_id' = $2::text
-               AND wf.context->>'outcome' = 'met_in_person'
-               AND wf.verification_status = 'reported'
-           ) AS first_visit_welcome_recorded
+        `SELECT p.id, p.first_name, p.last_name, p.display_name, p.phone, p.type, p.attendance_group, p.created_at, p.updated_at
          FROM people p
          WHERE p.organization_id = $1
            AND COALESCE(p.status,'active') = 'active'

@@ -104,6 +104,7 @@ assert.ok(careEngine.includes("MAX(observed_at) last_no_response_at") && careEng
 
 assert.ok(careEngine.includes('isRoutineFollowUpEligible') &&
   careEngine.includes("kind='other' AND metadata->>'do_not_contact'='true'") &&
+  careEngine.includes("metadata->>'superseded_at' IS NULL") &&
   careEngine.includes('routineEligible.has'),
   'routine care opportunities must respect recent contact, response history and contact suppression');
 

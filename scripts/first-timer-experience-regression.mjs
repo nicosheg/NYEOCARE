@@ -227,8 +227,9 @@ assert.ok(service.includes('persistDoNotContact')&&service.includes("contactPref
 assert.ok(service.includes('supersedesEventId:previousOptOut?.id||null')&&
   service.includes("'superseded_by_explicit_permission_event_id'")&&
   service.includes("'superseded_by_first_timer_step_event_id'")&&
-  service.includes("metadata->>'superseded_at' IS NULL"),
-  'later explicit visitor permission must link to the prior opt-out and supersede active context with an immutable event trail');
+  service.includes("metadata->>'superseded_at' IS NULL")&&
+  service.includes('if(!preferenceEventId)throw new Error'),
+  'later explicit visitor permission must link to the prior opt-out and supersede active context only after the immutable permission event is verified');
 assert.ok(service.includes("consentStatus:'granted'")&&service.includes("consentStatus:'declined'"),
   'explicit yes/no contact answers must be stored with the correct canonical consent status');
 assert.ok(service.includes("lockKey(organizationId,journeyId,'journey-write')")&&

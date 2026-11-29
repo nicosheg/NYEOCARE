@@ -32,11 +32,7 @@ export default function FirstTimerAttentionQueue({compact=false}) {
   const [notice,setNotice]=useState('');
   const [showHistory,setShowHistory]=useState(false);
   const [expanded,setExpanded]=useState(false);
-  const [arrivalNotice,setArrivalNotice]=useState(null);
   const pendingRequestIds=useRef({});
-  const knownJourneyIds=useRef(null);
-  const knownOperatorId=useRef(null);
-  const notifiedJourneyIds=useRef({});
 
   const load=useCallback(async(silent=false)=>{
     if(!silent)setLoading(true);
@@ -50,37 +46,6 @@ export default function FirstTimerAttentionQueue({compact=false}) {
       const body=await response.json().catch(()=>({}));
       if(!response.ok||body.success!==true)throw new Error(body.error||'First-timer attention could not be loaded.');
       const next=Array.isArray(body.items)?body.items:[];
-      const nextIds=new Set(next.map(item=>String(item.id)));
-      const previousIds=knownJourneyIds.current;
-      const operatorId=String(body.operator?.id||'unknown');
-      const operatorChanged=knownOperatorId.current!==operatorId;
-      const activeNext=next.filter(item=>item.status==='waiting'||item.status==='in_progress');
-      const candidates=previousIds===null||operatorChanged
-        ? activeNext.filter(item=>{
-            const createdAt=Date.parse(item.created_at||'');
-            return Number.isFinite(createdAt)&&createdAt<=Date.now()&&Date.now()-createdAt<=24*60*60*1000;
-          })
-        : activeNext.filter(item=>!previousIds.has(String(item.id)));
-      knownJourneyIds.current=nextIds;
-      knownOperatorId.current=operatorId;
-      const storageKey='nyeocare:first-timer-arrivals:'+operatorId;
-      const seen=new Set(notifiedJourneyIds.current[operatorId]||[]);
-      try{
-        const stored=typeof window!=='undefined'?JSON.parse(window.localStorage.getItem(storageKey)||'[]'):[];
-        if(Array.isArray(stored))stored.forEach(id=>seen.add(String(id)));
-      }catch{}
-      const unseen=candidates.filter(item=>!seen.has(String(item.id)));
-      if(unseen.length){
-        const newest=unseen.slice().sort((a,b)=>Date.parse(b.created_at||'')-Date.parse(a.created_at||''));
-        setArrivalNotice(current=>current
-          ? {...current,count:current.count+unseen.length}
-          : {item:newest[0],count:unseen.length});
-        unseen.forEach(item=>seen.add(String(item.id)));
-        notifiedJourneyIds.current[operatorId]=seen;
-        try{
-          if(typeof window!=='undefined')window.localStorage.setItem(storageKey,JSON.stringify(Array.from(seen).slice(-120)));
-        }catch{}
-      }
       setItems(next);setOperator(body.operator||null);setError('');
       setSelected(current=>current?next.find(item=>String(item.id)===String(current.id))||null:null);
     }catch(e){if(!silent)setError(e.message||'First-timer attention could not be loaded.')}
@@ -135,7 +100,6 @@ export default function FirstTimerAttentionQueue({compact=false}) {
   };
 
   const openItem=async(item)=>{
-    setArrivalNotice(null);
     setSelected(item);
     setIntent(item.step1?.visit_intention||'');
     setNote(item.note||'');
@@ -242,18 +206,25 @@ export default function FirstTimerAttentionQueue({compact=false}) {
   const inProgressCount=activeItems.filter(item=>item.status==='in_progress').length;
 
   return <section className={compact?'firstTimerQueue firstTimerQueueCompact':'firstTimerQueue'} aria-label="First-timer attention">
-    {arrivalNotice&&<ModalPortal><aside className="ftArrivalToast" role="status" aria-live="polite">
-      <div className="ftArrivalIcon" aria-hidden="true">✦</div>
-      <div className="ftArrivalCopy">
-        <span>ARIA · NEW WELCOME</span>
-        <strong>{arrivalNotice.item.person_name} is ready for a warm welcome</strong>
-        <p>A first recorded visit is confirmed. This is shared with your team—any available operator can help.</p>
-        {arrivalNotice.count>1&&<small>+ {arrivalNotice.count-1} more new visitor{arrivalNotice.count===2?'':'s'} in the queue</small>}
+    {!selected&&activeItems.length>0&&<ModalPortal><aside className="ftArrivalToast" role="region" aria-label="First-timer care awaiting resolution">
+      <div className="ftArrivalHeading">
+        <div className="ftArrivalIcon" aria-hidden="true">✦</div>
+        <div className="ftArrivalCopy">
+          <span>ARIA · SHARED ATTENTION</span>
+          <strong>{activeItems.length} first-time {activeItems.length===1?'visitor needs':'visitors need'} a welcome</strong>
+          <p>This stays here until both welcome steps are completed or explicitly dismissed.</p>
+        </div>
       </div>
-      <div className="ftArrivalActions">
-        <button type="button" onClick={()=>openItem(arrivalNotice.item)}>Open welcome</button>
-        <button type="button" className="ftArrivalLater" onClick={()=>setArrivalNotice(null)}>Later</button>
+      <div className="ftArrivalList">
+        {activeItems.slice(0,4).map(item=><div className="ftArrivalItem" key={item.id}>
+          <div className="ftArrivalPerson">
+            <strong>{item.person_name}</strong>
+            <small>{item.step1?.status==='completed'||item.step1?.status==='dismissed'?'Step 1 resolved':'Step 1 waiting'} · {item.step2?.status==='completed'||item.step2?.status==='dismissed'?'Step 2 resolved':'Step 2 waiting'}</small>
+          </div>
+          <button type="button" onClick={()=>openItem(item)}>{item.status==='in_progress'?'Continue':'Open welcome'}</button>
+        </div>)}
       </div>
+      {activeItems.length>4&&<small className="ftArrivalMore">And {activeItems.length-4} more still need attention below.</small>}
     </aside></ModalPortal>}
     <header className="ftHeader">
       <div className="ftHeading">
@@ -338,13 +309,12 @@ export default function FirstTimerAttentionQueue({compact=false}) {
     </div></ModalPortal>}
 
     <style jsx>{`
-      .ftArrivalToast{position:fixed;z-index:13050;top:max(12px,env(safe-area-inset-top));right:14px;box-sizing:border-box;width:min(390px,calc(100vw - 28px));display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px;padding:14px;border:1px solid rgba(214,184,106,.38);border-radius:17px;background:linear-gradient(145deg,#172541,#0d172b 78%);color:#f4f2ec;box-shadow:0 20px 65px rgba(0,0,0,.42);animation:ftArrivalIn .22s ease-out}
+      .ftArrivalToast{position:fixed;z-index:13050;top:max(12px,env(safe-area-inset-top));right:14px;box-sizing:border-box;width:min(430px,calc(100vw - 28px));max-height:min(68vh,520px);overflow:auto;padding:14px;border:1px solid rgba(214,184,106,.42);border-radius:18px;background:linear-gradient(145deg,#172541,#0d172b 78%);color:#f4f2ec;box-shadow:0 20px 65px rgba(0,0,0,.44);animation:ftArrivalIn .22s ease-out}
       @keyframes ftArrivalIn{from{opacity:0;transform:translateY(-8px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
-      .ftArrivalIcon{width:32px;height:32px;display:grid;place-items:center;border:1px solid rgba(214,184,106,.28);border-radius:11px;background:rgba(214,184,106,.10);color:#efdfb7;font-size:18px}
-      .ftArrivalCopy{min-width:0;display:grid;gap:4px}.ftArrivalCopy>span{color:#d6b86a;font-size:8px;letter-spacing:.16em;font-weight:800}.ftArrivalCopy strong{font-size:12px;line-height:1.35;font-weight:700}.ftArrivalCopy p{margin:0;color:rgba(255,255,255,.66);font-size:10px;line-height:1.45}.ftArrivalCopy small{color:#efdfb7;font-size:9px}
-      .ftArrivalActions{grid-column:2;display:flex;align-items:center;gap:8px;margin-top:2px}.ftArrivalActions button{min-height:36px;padding:0 12px;border:1px solid rgba(214,184,106,.35);border-radius:9px;background:rgba(214,184,106,.14);color:#f1e2bf;font-size:10px;font-weight:700;cursor:pointer}.ftArrivalActions .ftArrivalLater{border-color:rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:rgba(255,255,255,.7)}
-      .ftArrivalActions button:focus-visible{outline:2px solid rgba(214,184,106,.72);outline-offset:2px}
-      @media(max-width:600px){.ftArrivalToast{left:10px;right:10px;top:max(10px,env(safe-area-inset-top));width:auto;grid-template-columns:30px minmax(0,1fr);padding:12px}.ftArrivalIcon{width:29px;height:29px}}
+      .ftArrivalHeading{display:flex;align-items:flex-start;gap:10px}.ftArrivalIcon{flex:0 0 32px;width:32px;height:32px;display:grid;place-items:center;border:1px solid rgba(214,184,106,.28);border-radius:11px;background:rgba(214,184,106,.10);color:#efdfb7;font-size:18px}
+      .ftArrivalCopy{min-width:0;display:grid;gap:4px}.ftArrivalCopy>span{color:#d6b86a;font-size:8px;letter-spacing:.16em;font-weight:800}.ftArrivalCopy strong{font-size:12px;line-height:1.35;font-weight:750}.ftArrivalCopy p{margin:0;color:rgba(255,255,255,.68);font-size:10px;line-height:1.45}
+      .ftArrivalList{display:grid;gap:7px;margin-top:12px}.ftArrivalItem{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid rgba(255,255,255,.10)}.ftArrivalPerson{display:grid;gap:3px;min-width:0}.ftArrivalPerson strong{font-size:11px;overflow-wrap:anywhere}.ftArrivalPerson small,.ftArrivalMore{font-size:9px;color:rgba(255,255,255,.58)}.ftArrivalItem button{flex:0 0 auto;min-height:34px;padding:0 11px;border:1px solid rgba(214,184,106,.38);border-radius:9px;background:rgba(214,184,106,.14);color:#f1e2bf;font-size:10px;font-weight:750;cursor:pointer}.ftArrivalItem button:focus-visible{outline:2px solid rgba(214,184,106,.72);outline-offset:2px}.ftArrivalMore{display:block;margin-top:8px}
+      @media(max-width:600px){.ftArrivalToast{left:10px;right:10px;top:max(10px,env(safe-area-inset-top));width:auto;max-height:55vh;padding:12px}.ftArrivalIcon{flex-basis:29px;width:29px;height:29px}.ftArrivalItem{align-items:flex-start}}
       @media(prefers-reduced-motion:reduce){.ftArrivalToast{animation:none}}
       .firstTimerQueue{width:100%;margin:0 0 9px;padding:10px 11px;border:1px solid rgba(214,184,106,.18);border-radius:16px;background:linear-gradient(145deg,rgba(214,184,106,.055),rgba(255,255,255,.012));box-sizing:border-box}
       .firstTimerQueueCompact{margin:0 0 8px;padding:9px}

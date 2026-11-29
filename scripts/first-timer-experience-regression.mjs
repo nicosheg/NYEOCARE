@@ -332,12 +332,12 @@ assert.ok(queue.includes("await load(true)")&&queue.includes("anotherOperatorHas
 assert.ok(service.includes("SELECT e.id,e.person_id,e.occurred_at,e.created_at,e.metadata")&&
   service.includes("created_at: row.created_at"),
   'the shared queue must expose the journey creation timestamp separately from the earlier attendance timestamp');
-assert.ok(queue.includes("const knownJourneyIds=useRef(null)")&&
-  queue.includes("nyeocare:first-timer-arrivals:")&&
-  queue.includes("ARIA · NEW WELCOME")&&
-  queue.includes("Open welcome")&&
-  queue.includes('aria-live="polite"'),
-  'new eligible first-timer journeys must produce a deduplicated, accessible arrival notification for each operator');
+assert.ok(queue.includes("!selected&&activeItems.length>0")&&
+  queue.includes("activeItems.slice(0,4).map(item=>")&&
+  queue.includes("This stays here until both welcome steps are completed or explicitly dismissed.")&&
+  queue.includes("Step 1 resolved")&&queue.includes("Step 2 resolved")&&
+  !queue.includes("setArrivalNotice")&&!queue.includes("setTimeout("),
+  'the shared homepage attention banner must be derived from unresolved server journeys and remain until both steps are resolved');
 assert.ok(attendance.includes("Mark ${fullName} Present below")&&
   attendance.includes("after attendance is confirmed"),
   'adding a visitor must explicitly guide the operator to confirm attendance before ARIA starts first-timer care');

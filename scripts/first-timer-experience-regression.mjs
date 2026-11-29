@@ -329,4 +329,17 @@ assert.ok(service.includes("keyForClaim(journey.id, step)")&&
 assert.ok(queue.includes("await load(true)")&&queue.includes("anotherOperatorHasStep(step)"),
   'the client must refresh authoritative claim ownership and prevent accidental simultaneous editing');
 
+assert.ok(service.includes("SELECT e.id,e.person_id,e.occurred_at,e.created_at,e.metadata")&&
+  service.includes("created_at: row.created_at"),
+  'the shared queue must expose the journey creation timestamp separately from the earlier attendance timestamp');
+assert.ok(queue.includes("const knownJourneyIds=useRef(null)")&&
+  queue.includes("nyeocare:first-timer-arrivals:")&&
+  queue.includes("ARIA · NEW WELCOME")&&
+  queue.includes("Open welcome")&&
+  queue.includes('aria-live="polite"'),
+  'new eligible first-timer journeys must produce a deduplicated, accessible arrival notification for each operator');
+assert.ok(attendance.includes("Mark ${fullName} Present below")&&
+  attendance.includes("after attendance is confirmed"),
+  'adding a visitor must explicitly guide the operator to confirm attendance before ARIA starts first-timer care');
+
 console.log('[FIRST-TIMER] 50 language cases and end-to-end source contracts passed.');

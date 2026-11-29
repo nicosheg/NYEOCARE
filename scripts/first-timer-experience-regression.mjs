@@ -1,7 +1,7 @@
 // scripts/first-timer-experience-regression.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { classifyExplicitContactStatement } from '../lib/aria/contactEvidence.js';
+import { classifyExplicitContactStatement, isContactPreferenceConflict } from '../lib/aria/contactEvidence.js';
 import { getFirstTimerSensitiveSummary } from '../lib/aria/firstTimerEvidence.js';
 
 const read=path=>fs.readFileSync(path,'utf8');
@@ -72,9 +72,9 @@ const cases=[
   ['positive',"I don't mind receiving a message.",'agreed'],
   ['unclear','Maybe later, let me think about it.','unclear'],
   ['unclear',"I'm not sure yet.",'unclear'],
-  ['unclear',"We haven't asked him yet.",'unclear'],
-  ['unclear','He said he may be free next Sunday.','unclear'],
-  ['unclear','She asked about the church WhatsApp group.','unclear'],
+  ['unclear',"We haven't asked him yet.",'not_asked'],
+  ['unclear','He said he may be free next Sunday.','not_stated'],
+  ['unclear','She asked about the church WhatsApp group.','not_stated'],
   ['mixed',"He said don't call, but you can text me.",'conflict'],
   ['mixed','No calls please, but you can text me.','conflict']
 ];
@@ -83,6 +83,13 @@ assert.ok(cases.length>=50,'the interpretation safety fixture must contain at le
 for(const [kind,note,expected] of cases) {
   assert.equal(classifyExplicitContactStatement(note),expected,kind+': '+note);
 }
+assert.equal(classifyExplicitContactStatement(''),'not_stated','an empty note is not contact evidence');
+assert.equal(isContactPreferenceConflict('', 'yes'),false,'an explicit operator answer is valid when the note says nothing about contact');
+assert.equal(isContactPreferenceConflict("We haven't asked him yet.",'not_asked'),false,'not-asked evidence must match the not-asked selection');
+assert.equal(isContactPreferenceConflict("We haven't asked him yet.",'yes'),true,'not-asked evidence must not become contact permission');
+assert.equal(isContactPreferenceConflict('Maybe later, let me think about it.','yes'),true,'ambiguous timing must not be treated as permission');
+assert.equal(isContactPreferenceConflict('He said he may be free next Sunday.','yes'),false,'unrelated context must not block an independently recorded answer');
+assert.equal(isContactPreferenceConflict("He said don't call, but you can text me.",'yes'),true,'channel-specific mixed consent must be clarified before saving');
 for(const [note,expected] of [
   ['No prayer request, thank you.',false],
   ["I don't need prayer.",false],
@@ -118,7 +125,8 @@ for(const note of [
 ]) {
   assert.equal(getFirstTimerSensitiveSummary(note).restricted,true,'sensitive personal data must stay out of the model: '+note);
 }
-assert.ok(service.includes("stated==='conflict'"),'mixed contact language must block all contact-preference saves pending clarification');
+assert.ok(service.includes('isContactPreferenceConflict')&&service.includes('FIRST_TIMER_CONTACT_CONFLICT'),
+  'ambiguous and contradictory contact evidence must block preference saves pending clarification');
 assert.ok(!queue.includes("This is already known. I don't need to ask again."),
   'Step 1 must not add an unapproved third question');
 assert.ok(firstTimerApi.includes("Cache-Control','private, no-store"),'first-timer API data must not be cached');

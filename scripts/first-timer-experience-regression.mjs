@@ -121,7 +121,7 @@ assert.ok(service.includes('activeOperatorSuggestions')&&
 assert.ok(!service.includes('INSERT INTO aria_actions')&&!service.includes('aria_daily_queue_items')&&!service.includes('CREATE TABLE'),
   'the welcome workflow must not create parallel responsibilities, queue tables or visitor tables');
 assert.ok(service.includes('privacyClass:')&&service.includes('FIRST_TIMER_PRIVATE_NOTE_RECORDED')&&
-  service.includes("privacyClass:'restricted'")&&service.includes('FIRST_TIMER_CONTACT_CONFLICT'),
+  service.includes("privacyClass: 'restricted'")&&service.includes('FIRST_TIMER_CONTACT_CONFLICT'),
   'private notes, interpretation and contact contradictions must be protected');
 assert.ok(service.includes('persistDoNotContact')&&service.includes("contactPreference==='yes'")&&
   service.includes("contactPreference==='no'")&&service.includes("contactPreference==='not_asked'")===false,
@@ -139,7 +139,7 @@ assert.ok(queue.includes('ARIA · FIRST-TIMER CARE')&&queue.includes('STEP 1')&&
   queue.includes('Looking for a church to belong to')&&queue.includes('Invited by someone')&&
   queue.includes('Other / not sure')&&queue.includes('Prefer not to say')&&
   queue.includes('Anything else worth remembering?')&&queue.includes('Done — continue')&&
-  queue.includes('We haven\\'t asked yet')&&queue.includes('Close conversation'),
+  queue.includes("We haven't asked yet.")&&queue.includes('Close conversation'),
   'the UI must implement the approved single-screen two-step conversation with optional notes and the three contact states');
 assert.ok(queue.includes('dismissed')&&queue.includes('History')&&queue.includes('See all')&&
   queue.includes('Both steps save independently')&&queue.includes('No follow-up is created or sent automatically'),

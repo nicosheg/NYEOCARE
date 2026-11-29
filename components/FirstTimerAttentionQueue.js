@@ -33,8 +33,10 @@ export default function FirstTimerAttentionQueue({compact=false}) {
   const [showHistory,setShowHistory]=useState(false);
   const [expanded,setExpanded]=useState(false);
   const pendingRequestIds=useRef({});
+  const requestSequence=useRef(0);
 
   const load=useCallback(async(silent=false)=>{
+    const sequence=++requestSequence.current;
     if(!silent)setLoading(true);
     try{
       const auth=await getClientSession();
@@ -44,12 +46,13 @@ export default function FirstTimerAttentionQueue({compact=false}) {
         cache:'no-store'
       });
       const body=await response.json().catch(()=>({}));
+      if(sequence!==requestSequence.current)return;
       if(!response.ok||body.success!==true)throw new Error(body.error||'First-timer attention could not be loaded.');
       const next=Array.isArray(body.items)?body.items:[];
       setItems(next);setOperator(body.operator||null);setError('');
       setSelected(current=>current?next.find(item=>String(item.id)===String(current.id))||null:null);
-    }catch(e){if(!silent)setError(e.message||'First-timer attention could not be loaded.')}
-    finally{if(!silent)setLoading(false)}
+    }catch(e){if(sequence!==requestSequence.current)return;if(!silent)setError(e.message||'First-timer attention could not be loaded.')}
+    finally{if(sequence===requestSequence.current&&!silent)setLoading(false)}
   },[showHistory]);
 
   useEffect(()=>{load();const timer=setInterval(()=>load(true),15000);return()=>clearInterval(timer)},[load]);

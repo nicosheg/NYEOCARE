@@ -134,9 +134,11 @@ assert.ok(contactPreference.includes('aria_care_contexts') &&
   contactPreference.includes("return 'unknown'"),
   'contact permission must resolve from the canonical no-contact context and latest preference event');
 
-assert.ok(contactPreference.includes("if(restriction.rows.length)return 'do_not_contact'") &&
+assert.ok(contactPreference.includes("if(restriction.rows.length&&!explicitLaterAllow)return 'do_not_contact'") &&
+  contactPreference.includes("row?.source==='first_timer_welcome'") &&
+  contactPreference.includes("row?.metadata?.permission_source==='explicit_visitor_response_recorded_by_operator'") &&
   review.includes("if (doNotContact.rows.length || contactPermission === 'do_not_contact')"),
-  'a saved no-contact restriction must remain fail-closed; an ordinary later allowed selection cannot silently override it');
+  'a saved no-contact restriction stays fail-closed; only later explicit visitor permission with first-timer provenance may supersede it');
 assert.ok(followUp.includes('getRecordedContactPermission') &&
   followUp.includes('contactOutcomes') &&
   followUp.includes('const safeNote = privateAction ?') &&

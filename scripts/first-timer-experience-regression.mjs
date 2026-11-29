@@ -133,6 +133,14 @@ assert.equal(getFirstTimerSensitiveSummary("He said don't call, but you can text
   'contact-preference language alone is not a sensitive-note category');
 assert.equal(getFirstTimerSensitiveSummary('I need prayers for my family.').prayer_request,true,
   'plural prayer requests must be recognized in ordinary Nigerian English');
+for(const note of [
+  'I want prayers for my family.',
+  'Please include me in your prayers.',
+  'Prayer for my job search, please.',
+  'We would like the church to pray for us.'
+]) {
+  assert.equal(getFirstTimerSensitiveSummary(note).restricted,true,'prayer requests must stay out of the model: '+note);
+}
 assert.equal(getFirstTimerSensitiveSummary('I want to join the prayer team.').restricted,false,
   'ordinary ministry interests mentioning prayer must remain interpretable');
 const contradictoryPrayer=getFirstTimerSensitiveSummary('No prayer request, but please pray for my son.');

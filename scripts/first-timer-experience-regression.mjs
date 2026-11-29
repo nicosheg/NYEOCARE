@@ -177,8 +177,11 @@ assert.ok(service.includes('privacyClass:')&&service.includes('FIRST_TIMER_PRIVA
   'private notes, interpretation and contact contradictions must be protected');
 assert.ok(service.includes('persistDoNotContact')&&service.includes("contactPreference==='yes'")&&
   service.includes("contactPreference==='no'")&&service.includes("contactPreference==='not_asked'")&&
-  service.includes('FIRST_TIMER_EXPLICIT_PERMISSION_CANNOT_BE_ERASED'),
-  'explicit yes/no must update canonical preference truth; not-asked stays unknown and cannot erase a prior explicit answer');
+  service.includes('FIRST_TIMER_EXPLICIT_PERMISSION_CANNOT_BE_ERASED')&&
+  service.includes('nyeocare:do-not-contact:')&&
+  contactPreference.includes("row?.source==='first_timer_welcome'")&&
+  contactPreference.includes("row?.metadata?.permission_source==='explicit_visitor_response_recorded_by_operator'"),
+  'explicit consent updates must serialize with opt-outs; only later explicit visitor permission can supersede a prior restriction');
 assert.ok(interpreter.includes('generateText')&&interpreter.includes('sensitiveSummary.restricted')&&
   evidenceInterpreter.includes('sensitivePattern.test(source)')&&interpreter.includes('note_sent_to_model: false')&&
   interpreter.includes('Nigerian English')&&interpreter.includes('exact source substring'),

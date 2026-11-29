@@ -989,7 +989,7 @@ export default function AttendanceModal({isOpen,onClose}){
         if(auth)response=await fetchAttendanceWithTimeout('/api/attendance/add-visitor',{
           method:'POST',
           headers:{'Content-Type':'application/json',Authorization:'Bearer '+auth.access_token},
-          body:JSON.stringify({session_id:session.session_id,request_id:requestId,full_name:fullName,phone:rawPhone||null,contact_consent:visitorContactConsent,...(identityReview?{identity_review:identityReview}:{})})
+          body:JSON.stringify({session_id:session.session_id,request_id:requestId,full_name:fullName,phone:rawPhone||null,contact_consent:visitorContactConsent,...(reviewPayload?{identity_review:reviewPayload}:{})})
         });
       }
       const data=await read(response);

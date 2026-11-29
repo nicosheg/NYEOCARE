@@ -114,7 +114,8 @@ async function runLiveDatabaseAudit() {
       'care_tables_rls',
       'timeline_requires_authenticated',
       'care_context_server_only',
-      'outbound_no_contact_trigger',\n      'outbound_no_contact_supersession'
+      'outbound_no_contact_trigger',
+      'outbound_no_contact_supersession'
     ];
     for (const name of booleanChecks) {
       assert.equal(audit[name], true, '[CARE PRODUCTION GATE] live database guard failed: ' + name);

@@ -71,7 +71,10 @@ const cases=[
   ['positive','We would like someone to reach out to us.','agreed'],
   ['positive',"I don't mind receiving a message.",'agreed'],
   ['unclear','Maybe later, let me think about it.','unclear'],
-  ['unclear',"I'm not sure yet.",'unclear'],
+  ['unclear',"I'm not sure yet.",'not_stated'],
+  ['unclear',"We haven't asked him yet.",'not_stated'],
+  ['unclear',"We haven't asked him about follow-up yet.",'not_asked'],
+  ['unclear',"We haven't checked whether she's okay with a call.",'not_asked'],
   ['unclear',"We haven't asked him yet.",'not_asked'],
   ['unclear','He said he may be free next Sunday.','not_stated'],
   ['unclear','She asked about the church WhatsApp group.','not_stated'],
@@ -84,8 +87,10 @@ for(const [kind,note,expected] of cases) {
   assert.equal(classifyExplicitContactStatement(note),expected,kind+': '+note);
 }
 assert.equal(classifyExplicitContactStatement(''),'not_stated','an empty note is not contact evidence');
+assert.equal(isContactPreferenceConflict("We haven't asked him yet.",'yes'),false,'a generic statement about not asking must not be mistaken for missing contact consent');
+assert.equal(isContactPreferenceConflict("I'm not sure yet.",'yes'),false,'an unrelated incomplete note must not override a separately recorded explicit answer');
 assert.equal(isContactPreferenceConflict('', 'yes'),false,'an explicit operator answer is valid when the note says nothing about contact');
-assert.equal(isContactPreferenceConflict("We haven't asked him yet.",'not_asked'),false,'not-asked evidence must match the not-asked selection');
+assert.equal(isContactPreferenceConflict("We haven't asked him about follow-up yet.",'not_asked'),false,'contact-specific not-asked evidence must match the not-asked selection');
 assert.equal(isContactPreferenceConflict("We haven't asked him yet.",'yes'),true,'not-asked evidence must not become contact permission');
 assert.equal(isContactPreferenceConflict('Maybe later, let me think about it.','yes'),true,'ambiguous timing must not be treated as permission');
 assert.equal(isContactPreferenceConflict('He said he may be free next Sunday.','yes'),false,'unrelated context must not block an independently recorded answer');

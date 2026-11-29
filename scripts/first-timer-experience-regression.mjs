@@ -71,7 +71,8 @@ const cases=[
   ['unclear',"I'm not sure yet.",'unclear'],
   ['unclear',"We haven't asked him yet.",'unclear'],
   ['unclear','He said he may be free next Sunday.','unclear'],
-  ['unclear','She asked about the church WhatsApp group.','unclear']
+  ['unclear','She asked about the church WhatsApp group.','unclear'],
+  ['mixed',"He said don't call, but you can text me.",'unclear']
 ];
 
 assert.ok(cases.length>=50,'the interpretation safety fixture must contain at least 50 realistic interactions');
@@ -120,7 +121,7 @@ assert.ok(service.includes('activeOperatorSuggestions')&&
   'fair suggested attention must use recent meaningful activity, not log-in presence');
 assert.ok(!service.includes('INSERT INTO aria_actions')&&!service.includes('aria_daily_queue_items')&&!service.includes('CREATE TABLE'),
   'the welcome workflow must not create parallel responsibilities, queue tables or visitor tables');
-assert.ok(service.includes('privacyClass:')&&service.includes('FIRST_TIMER_PRIVATE_NOTE_RECORDED')&&
+assert.ok(service.includes('privacyClass:')&&service.includes('FIRST_TIMER_PRIVATE_NOTE_RECORDED')&&service.includes('FIRST_TIMER_CONTACT_CONFLICT')&&
   service.includes("privacyClass: 'restricted'")&&service.includes('FIRST_TIMER_CONTACT_CONFLICT'),
   'private notes, interpretation and contact contradictions must be protected');
 assert.ok(service.includes('persistDoNotContact')&&service.includes("contactPreference==='yes'")&&

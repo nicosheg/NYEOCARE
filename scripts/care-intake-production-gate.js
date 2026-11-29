@@ -92,6 +92,7 @@ async function runLiveDatabaseAudit() {
       " 'timeline_requires_authenticated', NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='timeline_events' AND (roles @> ARRAY['anon']::name[] OR roles @> ARRAY['public']::name[])),",
       " 'care_context_server_only', EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='aria_care_contexts' AND policyname='aria_care_contexts_server_only_deny' AND qual='false' AND with_check='false'),",
       " 'outbound_no_contact_trigger', EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid='public.person_communications'::regclass AND tgname='block_outbound_when_do_not_contact_trigger' AND NOT tgisinternal),",
+      " 'outbound_no_contact_supersession', EXISTS (SELECT 1 FROM pg_trigger t JOIN pg_proc p ON p.oid=t.tgfoid WHERE t.tgrelid='public.person_communications'::regclass AND t.tgname='block_outbound_when_do_not_contact_trigger' AND NOT t.tgisinternal AND pg_get_functiondef(p.oid) LIKE '%superseded_at%'),",
       " 'consent_narrative_violations', (SELECT count(*)::int FROM public.aria_events WHERE type='CARE_INTAKE_RECORDED' AND ((person_id IS NOT NULL AND consent_status<>'granted') OR consent_status IN ('declined','withdrawn')) AND (NULLIF(metadata->'intake'->>'statement','') IS NOT NULL OR NULLIF(metadata->'intake'->>'summary','') IS NOT NULL)),",
       " 'duplicate_intake_responsibilities', (SELECT count(*)::int FROM (SELECT organization_id,action_metadata->>'source_intake_event_id' intake_id FROM public.aria_actions WHERE action_metadata->>'kind'='manual_care_responsibility' GROUP BY organization_id,action_metadata->>'source_intake_event_id' HAVING count(*)>1) d),",
       " 'care_actions_missing_provenance', (SELECT count(*)::int FROM public.aria_actions WHERE action_metadata->>'kind'='manual_care_responsibility' AND (NULLIF(action_metadata->>'source_intake_event_id','') IS NULL OR NULLIF(action_metadata->>'assigned_user_id','') IS NULL OR NULLIF(action_metadata->>'due_date','') IS NULL)),",
@@ -113,7 +114,7 @@ async function runLiveDatabaseAudit() {
       'care_tables_rls',
       'timeline_requires_authenticated',
       'care_context_server_only',
-      'outbound_no_contact_trigger'
+      'outbound_no_contact_trigger',\n      'outbound_no_contact_supersession'
     ];
     for (const name of booleanChecks) {
       assert.equal(audit[name], true, '[CARE PRODUCTION GATE] live database guard failed: ' + name);

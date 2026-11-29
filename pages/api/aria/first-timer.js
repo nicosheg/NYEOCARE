@@ -11,6 +11,7 @@ import {
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{3,4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export default withOrg(async function handler(req,res){
+  res.setHeader('Cache-Control','private, no-store, max-age=0');
   if(!isOrganizationOperator(req.user?.role)){
     return res.status(403).json({success:false,error:'Authorised organization operator access is required.'});
   }

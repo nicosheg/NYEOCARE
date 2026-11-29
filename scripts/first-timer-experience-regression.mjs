@@ -257,6 +257,14 @@ assert.ok(interpreter.includes('source.includes(quote)')&&!interpreter.includes(
   interpreter.includes("hasEvidence('interests','interest')")&&
   interpreter.includes('evidenceMissing'),
   'every AI-derived insight must be linked to an exact source quote; ungrounded fields are withheld');
+assert.ok(attendance.includes('const addVisitor=async(identityReview=null)=>')&&
+  attendance.includes('onClick={()=>addVisitor()}')&&
+  !/onClick=\\{addVisitor\\}/.test(attendance)&&
+  attendance.includes('body:JSON.stringify({session_id:session.session_id,request_id:requestId,full_name:fullName'),
+  'the existing add-visitor action must not serialize a React click event into the request (circular HTMLButtonElement regression)');
+assert.ok(addVisitor.includes('request_id')&&addVisitor.includes('contact_consent')&&
+  addVisitor.includes('identity_review')&&addVisitor.includes("type:'visitor'"),
+  'visitor creation must continue using the existing authenticated, consent-aware, idempotent People creation path');
 assert.ok(queueApi.includes('withOrg')&&queueApi.includes('isOrganizationOperator')&&
   queueApi.includes('listFirstTimerJourneys')&&queueApi.includes('claimFirstTimerStep')&&
   queueApi.includes('saveFirstTimerStep'),

@@ -175,6 +175,12 @@ assert.ok(queue.includes('ARIA · FIRST-TIMER CARE')&&queue.includes('STEP 1')&&
 assert.ok(queue.includes('dismissed')&&queue.includes('History')&&queue.includes('See all')&&
   queue.includes('Both steps save independently')&&queue.includes('No follow-up is created or sent automatically'),
   'completed and dismissed steps must remain distinct, with a compact shared multi-visitor queue');
+assert.ok(queue.includes("import ModalPortal from './ModalPortal'")&&queue.includes('<ModalPortal>')&&queue.includes('</ModalPortal>'),
+  'the first-timer dialog must render through the shared modal portal to avoid parent stacking-context clipping');
+assert.ok(queue.includes("if(step==='understand'&&['completed','dismissed'].includes(stepState?.status))continue;")&&
+  queue.includes("selected.step2?.status==='completed'?'Update preference':'Save preference'")&&
+  queue.includes("selected.step1?.status"),
+  'a completed intention is immutable in the normal flow while contact preference can be explicitly updated later from history');
 assert.ok(home.includes('FirstTimerAttentionQueue compact')&&leadership.includes('FirstTimerAttentionQueue'),
   'the shared cards must be integrated into ARIA Today and Team Care, not a new notification centre');
 assert.ok(dailyQueue.includes("NOT IN('scan_review_required','new_person_welcome','first_session_check_in')"),

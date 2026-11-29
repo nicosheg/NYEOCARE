@@ -3,6 +3,7 @@ import OperatorSupportRequest from './OperatorSupportRequest';
 import CareIntakeCapture from './CareIntakeCapture';
 import CareIntakeReview from './CareIntakeReview';
 import FirstTimerAttentionQueue from './FirstTimerAttentionQueue';
+import { isRetiredWelcomeProjection } from '../lib/aria/queueVisibility';
 
 const kindLabel=item=>{
  if(item?.task_kind==='follow_up')return'FOLLOW-UP';
@@ -14,8 +15,9 @@ const kindLabel=item=>{
 };
 
 export default function WorkToday({data,role,onOpenItem,onOpenCareOversight,onOpenAll}){
- const queue=data?.queue||{},items=Array.isArray(queue.items)?queue.items:(data?.briefing?.items||[]);
- const count=Number(queue.todayCount??items.length)||0,later=Number(queue.laterCount)||0;
+ const queue=data?.queue||{},rawItems=Array.isArray(queue.items)?queue.items:(data?.briefing?.items||[]);
+ const items=rawItems.filter(item=>!isRetiredWelcomeProjection(item));
+ const count=rawItems.some(isRetiredWelcomeProjection)?items.length:(Number(queue.todayCount??items.length)||0),later=Number(queue.laterCount)||0;
  const championName=data?.operator_champion?.name||null;
  return <section className="workToday" aria-labelledby="work-today-heading">
   <header className="workHeader">

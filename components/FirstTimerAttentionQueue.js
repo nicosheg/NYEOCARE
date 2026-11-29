@@ -199,8 +199,8 @@ export default function FirstTimerAttentionQueue({compact=false}) {
             <label className="ftFieldLabel" htmlFor={'ft-note-'+selected.id}>Anything else worth remembering? <span>(Optional)</span></label>
             {selected.note_hidden?<p className="ftPrivateNote">A private note was recorded by another authorised operator. Its contents are restricted to its author and authorised leadership.</p>:<textarea id={'ft-note-'+selected.id} value={note} onChange={event=>setNote(event.target.value)} maxLength={1200} rows={3} placeholder="A short note, if useful. Leave blank when there is nothing else to remember."/>}
             <div className="ftStepActions">
-              <button type="button" className="ftPrimary" disabled={busy!==''||(!intent&&!selected.step1?.status)} onClick={()=>saveStep('understand','completed')}>{busy==='understand'?'Saving…':'Done — continue'}</button>
-              <button type="button" className="ftTextButton" disabled={busy!==''} onClick={()=>saveStep('understand','dismissed')}>Dismiss this step</button>
+              <button type="button" className="ftPrimary" disabled={busy!==''||!intent||selected.status==='completed'||selected.status==='dismissed'} onClick={()=>saveStep('understand','completed')}>{busy==='understand'?'Saving…':'Done — continue'}</button>
+              <button type="button" className="ftTextButton" disabled={busy!==''||selected.status==='completed'||selected.status==='dismissed'} onClick={()=>saveStep('understand','dismissed')}>Dismiss this step</button>
             </div>
             {selected.claims?.understand&&String(selected.claims.understand.actor_id)!==String(operator?.id)&&<div className="ftClaim"> {selected.claims.understand.actor_name||'Another operator'} is handling this step. <button type="button" onClick={()=>takeOver('understand')}>{busy==='takeover:understand'?'Taking over…':'Take over'}</button></div>}
             {selected.interpretation&&<div className="ftInterpretation"><strong>ARIA understanding · {selected.interpretation.status==='understood'?'Understood':selected.interpretation.status==='interpretation_pending'?'Waiting to interpret':'Human review needed'}</strong><span>{selected.interpretation.status==='understood'?'The recorded response has a grounded interpretation.':(selected.interpretation.uncertainties||[]).join(' ')||'ARIA is not confident enough to make a recommendation.'}</span></div>}
@@ -215,8 +215,8 @@ export default function FirstTimerAttentionQueue({compact=false}) {
             <div className="ftPermissionNote">Only record permission when the visitor explicitly agrees. A phone number or a prayer request is not permission.</div>
             <div className="ftClosingWords">"Thank you for visiting, {selected.person_name.split(' ')[0]}. You're always welcome here."</div>
             <div className="ftStepActions">
-              <button type="button" className="ftPrimary" disabled={busy!==''||(!preference&&!selected.step2?.status)} onClick={()=>saveStep('contact','completed')}>{busy==='contact'?'Saving…':'Save preference'}</button>
-              <button type="button" className="ftTextButton" disabled={busy!==''} onClick={()=>saveStep('contact','dismissed')}>Dismiss this guidance</button>
+              <button type="button" className="ftPrimary" disabled={busy!==''||!preference||selected.status==='completed'||selected.status==='dismissed'} onClick={()=>saveStep('contact','completed')}>{busy==='contact'?'Saving…':'Save preference'}</button>
+              <button type="button" className="ftTextButton" disabled={busy!==''||selected.status==='completed'||selected.status==='dismissed'} onClick={()=>saveStep('contact','dismissed')}>Dismiss this guidance</button>
             </div>
             {selected.claims?.contact&&String(selected.claims.contact.actor_id)!==String(operator?.id)&&<div className="ftClaim">{selected.claims.contact.actor_name||'Another operator'} is handling this step. <button type="button" onClick={()=>takeOver('contact')}>{busy==='takeover:contact'?'Taking over…':'Take over'}</button></div>}
           </section>

@@ -105,6 +105,19 @@ assert.equal(getFirstTimerSensitiveSummary('Please call 08031234567').restricted
   'Nigerian phone numbers must force restricted human review');
 assert.equal(getFirstTimerSensitiveSummary("He said don't call, but you can text me.").restricted,false,
   'contact-preference language alone is not a sensitive-note category');
+assert.equal(getFirstTimerSensitiveSummary('I need prayers for my family.').prayer_request,true,
+  'plural prayer requests must be recognized in ordinary Nigerian English');
+assert.equal(getFirstTimerSensitiveSummary('I want to join the prayer team.').restricted,false,
+  'ordinary ministry interests mentioning prayer must remain interpretable');
+for(const note of [
+  'My father passed away last month.',
+  'My mum is sick and needs treatment.',
+  'I lost my job and cannot pay rent.',
+  'I live at 14 Allen Avenue.',
+  'My BVN is 12345678901.'
+]) {
+  assert.equal(getFirstTimerSensitiveSummary(note).restricted,true,'sensitive personal data must stay out of the model: '+note);
+}
 assert.ok(service.includes("stated==='conflict'"),'mixed contact language must block all contact-preference saves pending clarification');
 assert.ok(!queue.includes("This is already known. I don't need to ask again."),
   'Step 1 must not add an unapproved third question');

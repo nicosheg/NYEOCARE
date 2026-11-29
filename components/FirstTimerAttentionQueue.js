@@ -132,6 +132,7 @@ export default function FirstTimerAttentionQueue({compact=false}) {
       if(step==='understand'&&status==='completed'){
         payload.visit_intention=intent;
         payload.note=note;
+        payload.clear_note=note.trim()===''&&Boolean(selected.note);
         payload.already_known=alreadyKnown;
       }
       if(step==='contact'&&status==='completed')payload.contact_preference=preference;

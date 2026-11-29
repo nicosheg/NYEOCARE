@@ -22,6 +22,7 @@ const contactPreference=read('lib/aria/contactPreference.js');
 const people=read('pages/api/attendance/people.js');
 const fieldRoster=read('pages/api/attendance/field-roster.js');
 const fieldChanges=read('pages/api/attendance/field-changes.js');
+const permissionMigration=read('supabase/migrations/20261129090000_explicit_later_permission_supersedes_no_contact.sql');
 
 const cases=[
   ['negative',"David said, don't call me. I'll reach out when I'm ready.",'declined'],
@@ -217,6 +218,16 @@ assert.ok(!service.includes("evidenceKind:'derived'")&&
   'first-timer event provenance must use the database-allowed evidence and verification enums');
 assert.ok(!evidenceInterpreter.includes("prayerSensitive=prayerPositive&&!prayerNegative"),
   'a positive prayer signal cannot be sent to the model merely because the note also contains a denial');
+assert.ok(service.includes("'superseded_by_explicit_permission_event_id'")&&
+  service.includes("'superseded_by_first_timer_step_event_id'")&&
+  service.includes("'later_explicit_visitor_permission'"),
+  'a later explicit yes must audit which immutable preference and step events superseded the old restriction');
+assert.ok(permissionMigration.includes("metadata->>'superseded_at' IS NULL")&&
+  permissionMigration.includes("Outbound communication blocked: this person has a do-not-contact restriction"),
+  'the database communication guard must continue blocking every active unsuperseded opt-out');
+assert.ok(permissionMigration.includes("CREATE OR REPLACE FUNCTION private.block_outbound_when_do_not_contact()")&&
+  !permissionMigration.includes('DROP TRIGGER')&&!permissionMigration.includes('DROP TABLE'),
+  'the permission change must update the existing guard without replacing tables or removing its trigger');
 assert.ok(service.includes('persistDoNotContact')&&service.includes("contactPreference==='yes'")&&
   service.includes("contactPreference==='no'")&&service.includes("contactPreference==='not_asked'")&&
   service.includes('FIRST_TIMER_EXPLICIT_PERMISSION_CANNOT_BE_ERASED')&&

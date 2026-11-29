@@ -218,7 +218,7 @@ const checks=[
  ['Attendance background state is indexed',
   /sessions_org_background_processing_idx/.test(durableMigration)&&/sessions_org_background_processing_idx/.test(backgroundIndexMigration)&&/needs_attention/.test(backgroundIndexMigration)],
  ['Serverless DB pool remains bounded',
-  /max:1/.test(db)||/max:4/.test(db)],
+  /max:\s*1/.test(db)||/max:\s*4/.test(db)],
  ['Serverless DB pool is attached',
   /attachDatabasePool\(configuredPool\)/.test(db)],
  ['Home coalesces bootstrap loads',

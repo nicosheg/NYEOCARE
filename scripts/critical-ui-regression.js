@@ -220,7 +220,7 @@ const checks=[
  ['Serverless DB pool remains bounded',
   /max:1/.test(db)||/max:4/.test(db)],
  ['Serverless DB pool is attached',
-  /attachDatabasePool\(pool\)/.test(db)],
+  /attachDatabasePool\(configuredPool\)/.test(db)],
  ['Home coalesces bootstrap loads',
   /loadPromiseRef\.current/.test(home)],
  ['Attendance modal uses the original Home client-only dynamic import and is not preloaded as a separate route',

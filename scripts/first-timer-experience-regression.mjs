@@ -14,6 +14,8 @@ const interpreter=read('lib/aria/firstTimerInterpreter.js');
 const evidenceInterpreter=read('lib/aria/firstTimerEvidence.js');
 const queue=read('components/FirstTimerAttentionQueue.js');
 const home=read('components/WorkToday.js');
+const homePage=read('pages/index.js');
+const queueVisibility=read('lib/aria/queueVisibility.js');
 const leadership=read('components/CareLeadershipPanel.js');
 const queueApi=read('pages/api/aria/first-timer.js');
 const firstTimerApi=queueApi;
@@ -294,6 +296,17 @@ assert.ok(queue.includes("preference===selected.step2?.contact_preference")&&
   'unchanged steps cannot create duplicate audit events and the UI does not claim the first-ever visit');
 assert.ok(home.includes('FirstTimerAttentionQueue compact')&&leadership.includes('FirstTimerAttentionQueue'),
   'the shared cards must be integrated into ARIA Today and Team Care, not a new notification centre');
+assert.ok(queueVisibility.includes("'new_person_welcome'")&&queueVisibility.includes("'first_session_check_in'")&&
+  home.includes('rawItems.filter(item=>!isRetiredWelcomeProjection(item))')&&
+  homePage.includes('isRetiredWelcomeProjection(item)'),
+  'stale cached legacy welcome projections must never render as current first-timer work');
+assert.ok(homePage.includes("home:bootstrap:v2:")&&homePage.includes('clearCached(legacyCacheKey)'),
+  'the home bootstrap cache namespace must invalidate payloads from the retired welcome workflow');
+assert.ok(queue.includes('const requestSequence=useRef(0)')&&
+  queue.includes('const sequence=++requestSequence.current')&&
+  queue.includes('if(sequence!==requestSequence.current)return')&&
+  queue.includes('sequence===requestSequence.current&&!silent'),
+  'out-of-order first-timer refresh responses must not overwrite newer canonical queue state');
 assert.ok(dailyQueue.includes("NOT IN('scan_review_required','new_person_welcome','first_session_check_in')"),
   'legacy automatic first-session actions must not reappear in the shared queue');
 assert.ok(contactPreference.includes('persistDoNotContact')&&contactPreference.includes('explicitLaterAllow'),

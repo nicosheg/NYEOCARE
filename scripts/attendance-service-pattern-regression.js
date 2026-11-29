@@ -103,7 +103,8 @@ assert.ok(attendanceLifecycle.includes('const absenceMeaningful = parameters.abs
 assert.ok(processor.includes('ATTENDANCE_CARE_FOLLOW_UP_ENABLED = false') &&
   processor.includes("skipped:'attendance_care_follow_up_paused'") &&
   processor.includes('async function createReturnSignals(sessionId,orgId)') &&
-  processor.includes('async function createFirstTimerJourneys(sessionId,orgId)') &&
+  processor.includes("import { createFirstTimerJourneys } from './firstTimerService'") &&
+  processor.includes('createFirstTimerJourneys(sessionId,orgId)') &&
   !processor.includes('createFirstVisitFollowUps'),
   'attendance-based care follow-up stays paused while first-timer attention uses the new confirmed-attendance journey');
 assert.ok(!attendanceUi.includes('same named event') &&

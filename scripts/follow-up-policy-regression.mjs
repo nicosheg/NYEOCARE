@@ -76,36 +76,24 @@ assert.ok(serviceIdentity.includes("!~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0
   serviceIdentity.includes("ELSE COALESCE(\${alias}.name,'')"),
   'opaque service UUIDs must fall back to the session name so different services do not share attendance histories');
 
-assert.ok(attendanceModal.includes('p.marked&&p.first_visit_candidate===true') &&
-  attendanceModal.includes("'/api/attendance/first-visit-welcome'") &&
-  attendanceModal.includes('p.first_visit_welcome_recorded===true') &&
-  attendanceModal.includes('!networkOnline||pendingCount>0'),
-  'live attendance should surface a gentle in-person welcome for a first-recorded visitor without pretending an offline write succeeded');
-assert.ok(attendancePeople.includes('AS first_visit_candidate') &&
-  attendancePeople.includes("first_visit_welcome_during_attendance") &&
-  attendanceFieldRoster.includes('AS first_visit_candidate') &&
-  attendanceFieldRoster.includes('first_visit_welcome_during_attendance'),
-  'online and offline rosters must share the same first-visit cues and prior welcome state');
-assert.ok(inAttendanceWelcome.includes("current.session_status!=='active'") &&
-  inAttendanceWelcome.includes("JOIN session_users su ON su.session_id=s.id AND su.user_id=$4") &&
-  inAttendanceWelcome.includes("current.marked_present!==true") &&
-  inAttendanceWelcome.includes("INSERT INTO care_feedback") &&
-  inAttendanceWelcome.includes("INSERT INTO intelligence_outcomes") &&
-  inAttendanceWelcome.includes("INSERT INTO timeline_events") &&
-  inAttendanceWelcome.includes("first-visit-welcome-during-attendance:"),
-  'in-person first-visit disposition must be scoped to a live attended visitor, auditable, idempotent and learned by ARIA');
-assert.ok(attendance.includes("welcomed.context->>'source'='first_visit_welcome_during_attendance'") &&
-  attendance.includes("welcomed.context->>'session_id'=t.id::text"),
-  'a welcome already completed during attendance must prevent duplicate first-visit follow-up generation');
-
-assert.ok(attendance.includes('createFirstVisitFollowUps(sessionId,orgId)') &&
-  attendance.includes("'first_visit_required',true") &&
-  attendance.includes("'first_visit_due_at',t.started_at+($3::int*INTERVAL '1 hour')"),
-  'first-visit tasks must be generated from attendance, marked required and given a policy-based deadline');
-assert.ok(attendance.includes("'first_visit_due_at',t.started_at+($3::int*INTERVAL '1 hour')") &&
-  attendance.includes("'verify_first_visit_or_existing_connection'") &&
-  attendance.includes("'do_not_contact'"),
-  'first-visit work must have a deadline, acknowledge uncertainty, and honour do-not-contact');
+assert.ok(attendanceModal.includes("onClick={()=>addVisitor()}") &&
+  attendanceModal.includes('const reviewPayload=') &&
+  attendanceModal.includes('identity_review:reviewPayload') &&
+  !attendanceModal.includes('recordFirstVisitWelcome') &&
+  !attendanceModal.includes('Welcomed in person'),
+  'Add Visitor must preserve the current identity flow while preventing React click events from entering JSON payloads and retiring the old welcome action');
+assert.ok(attendance.includes('createFirstTimerJourneys(sessionId,orgId)') &&
+  !attendance.includes('createFirstVisitFollowUps') &&
+  !attendance.includes('firstVisitFollowUps'),
+  'confirmed attendance must create the new event-backed journey, not the old first-visit action');
+assert.ok(inAttendanceWelcome.includes("status(410)") && inAttendanceWelcome.includes('FIRST_TIMER_FLOW_REPLACED'),
+  'the old in-attendance first-timer endpoint must be retired');
+assert.ok(!attendancePeople.includes('first_visit_welcome_recorded') &&
+  !attendanceFieldRoster.includes('first_visit_welcome_recorded'),
+  'online and offline attendance rosters must not expose the retired welcome state');
+assert.ok(attendance.includes("participation_type='attendance'") &&
+  attendance.includes('ar.present=true AND ar.confirmed=true'),
+  'new first-timer attention remains behind the durable saved-attendance boundary');
 
 const eventPolicy = eventProcessor.slice(eventProcessor.indexOf(' const policy={'), eventProcessor.indexOf('}[event.type];', eventProcessor.indexOf(' const policy={')));
 assert.ok(!eventPolicy.includes('PERSON_CREATED:'), 'creating or importing a person must not itself count as a visit or trigger a welcome follow-up');
@@ -130,9 +118,8 @@ assert.ok(profile.includes('Follow-up policy') &&
   profile.includes('workerDailyCapacity'),
   'organization admins retain care policy controls, while the attendance-specific care switch stays out of the interface');
 
-assert.ok(queue.includes("m?.kind==='first_session_check_in'") && queue.includes("REQUIRED_FOLLOW_UP_CANNOT_DEFER") &&
-  !queue.includes("m?.kind==='attendance_register_review'"),
-  'required first-visit care remains in the follow-up lane, while attendance register review stays a separate human decision');
+assert.ok(queue.includes("NOT IN('scan_review_required','new_person_welcome','first_session_check_in')"),
+  'historical first-session actions must not be regenerated or surfaced as a competing new first-timer workflow');
 assert.ok(queue.includes("isRequiredFirstVisit(item)") &&
   queue.includes("mustBeVisibleToday") &&
   queue.includes("pickTodayOperator") &&
@@ -156,10 +143,8 @@ assert.ok(recommendationEngine.includes("COALESCE(action_metadata->>'first_visit
   attendance.includes("COALESCE(a.action_metadata->>'first_visit_required','false')<>'true'"),
   'required first-visit work must not be cancelled by generic reject/context-resolution routes or silently superseded when the person returns');
 
-assert.ok(queue.includes("REQUIRED_FOLLOW_UP_CANNOT_DEFER") &&
-  queue.includes("q.rows[0].action_metadata?.first_visit_required===true") &&
-  defer.includes("REQUIRED_FOLLOW_UP_CANNOT_DEFER") && defer.includes("409"),
-  'required first-visit work must be non-deferrable on the server, not merely hidden behind the UI');
+assert.ok(defer.includes("REQUIRED_FOLLOW_UP_CANNOT_DEFER") && defer.includes("409"),
+  'the existing API retains non-deferrable handling for historical first-visit actions without generating new ones');
 assert.ok(completion.includes("do_not_contact: { label: 'Person asked not to be contacted', feedbackType: 'new_information', sentiment: 'neutral' }"),
   'a no-contact preference must be learned as neutral preference context, not mislabelled as a negative relationship');
 assert.ok(completion.includes("VALUES($1,$2,$3,'outbound','sent','Follow-up message',$4,$5::jsonb,$6,NOW(),NOW(),NOW())"),

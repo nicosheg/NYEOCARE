@@ -221,6 +221,8 @@ assert.ok(interpreter.includes('generateText')&&interpreter.includes('sensitiveS
   evidenceInterpreter.includes('sensitivePattern.test(source)')&&interpreter.includes('note_sent_to_model: false')&&
   interpreter.includes('Nigerian English')&&interpreter.includes('exact source substring'),
   'AI interpretation must preserve evidence, keep sensitive notes out of the model, and support Nigerian English');
+assert.ok(interpreter.includes("note_sent_to_model: null")&&interpreter.includes("note_submission_status: 'attempted_delivery_unknown'"),
+  'a provider error after submission begins must not be falsely recorded as proof the note was never sent');
 assert.ok(interpreter.includes('source.includes(quote)')&&!interpreter.includes('source.toLowerCase().includes(quote.toLowerCase())')&&
   interpreter.includes("hasEvidence('personal_context','context')")&&
   interpreter.includes("hasEvidence('interests','interest')")&&

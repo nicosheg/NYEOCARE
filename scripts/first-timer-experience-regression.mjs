@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { classifyExplicitContactStatement } from '../lib/aria/contactEvidence.js';
+import { getFirstTimerSensitiveSummary } from '../lib/aria/firstTimerInterpreter.js';
 
 const read=path=>fs.readFileSync(path,'utf8');
 const attendance=read('components/AttendanceModal.js');
@@ -14,6 +15,7 @@ const queue=read('components/FirstTimerAttentionQueue.js');
 const home=read('components/WorkToday.js');
 const leadership=read('components/CareLeadershipPanel.js');
 const queueApi=read('pages/api/aria/first-timer.js');
+const firstTimerApi=queueApi;
 const dailyQueue=read('lib/dailyQueue.js');
 const contactPreference=read('lib/aria/contactPreference.js');
 const people=read('pages/api/attendance/people.js');
@@ -72,13 +74,40 @@ const cases=[
   ['unclear',"We haven't asked him yet.",'unclear'],
   ['unclear','He said he may be free next Sunday.','unclear'],
   ['unclear','She asked about the church WhatsApp group.','unclear'],
-  ['mixed',"He said don't call, but you can text me.",'unclear']
+  ['mixed',"He said don't call, but you can text me.",'conflict'],
+  ['mixed','No calls please, but you may send me a text.','conflict']
 ];
 
 assert.ok(cases.length>=50,'the interpretation safety fixture must contain at least 50 realistic interactions');
 for(const [kind,note,expected] of cases) {
   assert.equal(classifyExplicitContactStatement(note),expected,kind+': '+note);
 }
+for(const [note,expected] of [
+  ['No prayer request, thank you.',false],
+  ["I don't need prayer.",false],
+  ['Please pray for me.',true],
+  ['Kindly remember us in your prayers.',true]
+]) {
+  assert.equal(getFirstTimerSensitiveSummary(note).prayer_request,expected,'prayer intent: '+note);
+}
+for(const [note,expected] of [
+  ['No help is needed.',false],
+  ["I don't need any support.",false],
+  ['Please help me with this.',true],
+  ['We would appreciate some assistance.',true]
+]) {
+  assert.equal(getFirstTimerSensitiveSummary(note).support_request,expected,'support intent: '+note);
+}
+assert.equal(getFirstTimerSensitiveSummary('You can reach me at nicholas@example.com').restricted,true,
+  'email addresses must force restricted human review');
+assert.equal(getFirstTimerSensitiveSummary('Please call 08031234567').restricted,true,
+  'Nigerian phone numbers must force restricted human review');
+assert.equal(getFirstTimerSensitiveSummary("He said don't call, but you can text me.").restricted,false,
+  'contact-preference language alone is not a sensitive-note category');
+assert.ok(service.includes("stated==='conflict'"),'mixed contact language must block all contact-preference saves pending clarification');
+assert.ok(!queue.includes("This is already known. I don't need to ask again."),
+  'Step 1 must not add an unapproved third question');
+assert.ok(firstTimerApi.includes("Cache-Control','private, no-store"),'first-timer API data must not be cached');
 
 assert.ok(attendance.includes("onClick={()=>addVisitor()}"),
   'the Add Visitor save button must not pass a React event object into addVisitor');

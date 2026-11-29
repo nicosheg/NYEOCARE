@@ -1,6 +1,7 @@
 // components/FirstTimerAttentionQueue.js
 import { useCallback, useEffect, useState } from 'react';
 import { getClientSession } from '../lib/clientSession';
+import ModalPortal from './ModalPortal';
 
 const INTENTIONS = [
   ['just_visiting','Just visiting'],
@@ -76,7 +77,8 @@ export default function FirstTimerAttentionQueue({compact=false}) {
     setPreference(item.step2?.contact_preference||'');
     setNotice('');setError('');
     for(const [step,stepState] of [['understand',item.step1],['contact',item.step2]]) {
-      if(['completed','dismissed'].includes(stepState?.status))continue;
+      if(step==='understand'&&['completed','dismissed'].includes(stepState?.status))continue;
+      if(step==='contact'&&stepState?.status==='dismissed')continue;
       try{
         await request({action:'claim',journey_id:item.id,step});
       }catch(e){
@@ -176,7 +178,7 @@ export default function FirstTimerAttentionQueue({compact=false}) {
     {!showHistory&&activeItems.length>3&&<button className="ftShowMore" type="button" onClick={()=>setExpanded(value=>!value)}>{expanded?'Show fewer':'See all '+activeItems.length+' visitors'}</button>}
     {showHistory&&items.length>0&&<small className="ftHistoryHint">Completed and dismissed interactions remain distinguishable in this history.</small>}
 
-    {selected&&<div className="ftOverlay" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)closeItem()}}>
+    {selected&&<ModalPortal><div className="ftOverlay" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)closeItem()}}>
       <section className="ftModal" role="dialog" aria-modal="true" aria-labelledby="ftTitle">
         <header className="ftModalHeader">
           <div><span className="ftEyebrow">ARIA · FIRST-TIMER CARE</span><h2 id="ftTitle">{selected.person_name} is visiting for the first time.</h2><p>Let's help make this visit meaningful. This is the first recorded attendance in NYEOCARE, not proof of their first-ever visit.</p></div>
@@ -192,13 +194,13 @@ export default function FirstTimerAttentionQueue({compact=false}) {
             <blockquote>"{selected.person_name.split(' ')[0]}, we'd love to know, are you just visiting today, looking for a church to call home, or exploring what we're about?"</blockquote>
             <label className="ftFieldLabel">What best describes the visitor's response?</label>
             <div className="ftChoices">
-              {INTENTIONS.map(([value,label])=><label className={'ftChoice '+(intent===value?'ftChoiceSelected':'')} key={value}><input type="radio" name={'intent-'+selected.id} checked={intent===value} onChange={()=>setIntent(value)}/><span>{label}</span></label>)}
+              {INTENTIONS.map(([value,label])=><label className={'ftChoice '+(intent===value?'ftChoiceSelected':'')} key={value}><input type="radio" name={'intent-'+selected.id} checked={intent===value} onChange={()=>setIntent(value)} disabled={['completed','dismissed'].includes(selected.step1?.status)}/><span>{label}</span></label>)}
             </div>
             <label className="ftFieldLabel" htmlFor={'ft-note-'+selected.id}>Anything else worth remembering? <span>(Optional)</span></label>
-            {selected.note_hidden?<p className="ftPrivateNote">A private note was recorded by another authorised operator. Its contents are restricted to its author and authorised leadership.</p>:<textarea id={'ft-note-'+selected.id} value={note} onChange={event=>setNote(event.target.value)} maxLength={1200} rows={3} placeholder="A short note, if useful. Leave blank when there is nothing else to remember."/>}
+            {selected.note_hidden?<p className="ftPrivateNote">A private note was recorded by another authorised operator. Its contents are restricted to its author and authorised leadership.</p>:<textarea id={'ft-note-'+selected.id} value={note} onChange={event=>setNote(event.target.value)} disabled={['completed','dismissed'].includes(selected.step1?.status)} maxLength={1200} rows={3} placeholder="A short note, if useful. Leave blank when there is nothing else to remember."/>}
             <div className="ftStepActions">
-              <button type="button" className="ftPrimary" disabled={busy!==''||!intent||selected.status==='completed'||selected.status==='dismissed'} onClick={()=>saveStep('understand','completed')}>{busy==='understand'?'Saving…':'Done — continue'}</button>
-              <button type="button" className="ftTextButton" disabled={busy!==''||selected.status==='completed'||selected.status==='dismissed'} onClick={()=>saveStep('understand','dismissed')}>Dismiss this step</button>
+              <button type="button" className="ftPrimary" disabled={busy!==''||!intent||['completed','dismissed'].includes(selected.step1?.status)} onClick={()=>saveStep('understand','completed')}>{busy==='understand'?'Saving…':'Done — continue'}</button>
+              <button type="button" className="ftTextButton" disabled={busy!==''||['completed','dismissed'].includes(selected.step1?.status)} onClick={()=>saveStep('understand','dismissed')}>Dismiss this step</button>
             </div>
             {selected.claims?.understand&&String(selected.claims.understand.actor_id)!==String(operator?.id)&&<div className="ftClaim"> {selected.claims.understand.actor_name||'Another operator'} is handling this step. <button type="button" onClick={()=>takeOver('understand')}>{busy==='takeover:understand'?'Taking over…':'Take over'}</button></div>}
             {selected.interpretation&&<div className="ftInterpretation"><strong>ARIA understanding · {selected.interpretation.status==='understood'?'Understood':selected.interpretation.status==='interpretation_pending'?'Waiting to interpret':'Human review needed'}</strong><span>{selected.interpretation.status==='understood'?'The recorded response has a grounded interpretation.':(selected.interpretation.uncertainties||[]).join(' ')||'ARIA is not confident enough to make a recommendation.'}</span></div>}
@@ -208,13 +210,13 @@ export default function FirstTimerAttentionQueue({compact=false}) {
             <div className="ftStepHeading"><span>STEP 2</span><strong>Respect {selected.person_name.split(' ')[0]}'s preference</strong><em>{statusLabel(selected.step2?.status||'unanswered')}</em></div>
             <p className="ftPrompt">Would you be comfortable with someone from our team reaching out to you after today?</p>
             <div className="ftChoices">
-              {PREFERENCES.map(([value,label])=><label className={'ftChoice '+(preference===value?'ftChoiceSelected':'')} key={value}><input type="radio" name={'pref-'+selected.id} checked={preference===value} onChange={()=>setPreference(value)}/><span>{label}</span></label>)}
+              {PREFERENCES.map(([value,label])=><label className={'ftChoice '+(preference===value?'ftChoiceSelected':'')} key={value}><input type="radio" name={'pref-'+selected.id} checked={preference===value} onChange={()=>setPreference(value)} disabled={selected.step2?.status==='dismissed'||(selected.step2?.status==='completed'&&selected.step2?.contact_preference!=='not_asked'&&value==='not_asked')}/><span>{label}</span></label>)}
             </div>
             <div className="ftPermissionNote">Only record permission when the visitor explicitly agrees. A phone number or a prayer request is not permission.</div>
             <div className="ftClosingWords">"Thank you for visiting, {selected.person_name.split(' ')[0]}. You're always welcome here."</div>
             <div className="ftStepActions">
-              <button type="button" className="ftPrimary" disabled={busy!==''||!preference||selected.status==='completed'||selected.status==='dismissed'} onClick={()=>saveStep('contact','completed')}>{busy==='contact'?'Saving…':'Save preference'}</button>
-              <button type="button" className="ftTextButton" disabled={busy!==''||selected.status==='completed'||selected.status==='dismissed'} onClick={()=>saveStep('contact','dismissed')}>Dismiss this guidance</button>
+              <button type="button" className="ftPrimary" disabled={busy!==''||!preference||selected.step2?.status==='dismissed'} onClick={()=>saveStep('contact','completed')}>{busy==='contact'?'Saving…':selected.step2?.status==='completed'?'Update preference':'Save preference'}</button>
+              <button type="button" className="ftTextButton" disabled={busy!==''||['completed','dismissed'].includes(selected.step2?.status)} onClick={()=>saveStep('contact','dismissed')}>Dismiss this guidance</button>
             </div>
             {selected.claims?.contact&&String(selected.claims.contact.actor_id)!==String(operator?.id)&&<div className="ftClaim">{selected.claims.contact.actor_name||'Another operator'} is handling this step. <button type="button" onClick={()=>takeOver('contact')}>{busy==='takeover:contact'?'Taking over…':'Take over'}</button></div>}
           </section>
@@ -225,7 +227,7 @@ export default function FirstTimerAttentionQueue({compact=false}) {
           <button type="button" className="ftDone" onClick={closeItem}>Close conversation</button>
         </footer>
       </section>
-    </div>}
+    </div></ModalPortal>}
 
     <style jsx>{`
       .firstTimerQueue{width:100%;margin:0 0 9px;padding:10px 11px;border:1px solid rgba(214,184,106,.18);border-radius:16px;background:linear-gradient(145deg,rgba(214,184,106,.055),rgba(255,255,255,.012));box-sizing:border-box}
@@ -246,7 +248,7 @@ export default function FirstTimerAttentionQueue({compact=false}) {
       .ftError{border:1px solid rgba(238,133,133,.3);background:rgba(238,133,133,.07);color:#ffc1c1}.ftError button{margin-left:8px;background:none;border:0;color:inherit;text-decoration:underline}
       .ftNotice{border:1px solid rgba(125,191,155,.25);background:rgba(125,191,155,.06);color:#a9dfbe}
       .ftOverlay{position:fixed;inset:0;z-index:12000;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(1,5,13,.78);backdrop-filter:blur(10px)}
-      .ftModal{box-sizing:border-box;width:min(760px,100%);max-height:94dvh;overflow:auto;padding:17px;border:1px solid rgba(214,184,106,.23);border-radius:19px;background:#0d172b;color:var(--ny-text,#f4f2ec);box-shadow:0 24px 80px rgba(0,0,0,.45)}
+       .ftModal{box-sizing:border-box;width:min(760px,100%);max-height:94vh;max-height:94dvh;overflow:auto;padding:17px;border:1px solid rgba(214,184,106,.23);border-radius:19px;background:#0d172b;color:var(--ny-text,#f4f2ec);box-shadow:0 24px 80px rgba(0,0,0,.45)}
       .ftModalHeader{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid rgba(255,255,255,.08)}
       .ftModalHeader h2{margin:5px 0 4px;font-size:18px;line-height:1.22;font-weight:650}.ftModalHeader p{margin:0;color:rgba(255,255,255,.58);font-size:11px;line-height:1.45}
       .ftClose{flex-shrink:0;width:34px;height:34px;border:1px solid rgba(255,255,255,.12);border-radius:50%;background:rgba(255,255,255,.05);color:white;font-size:22px;cursor:pointer}
@@ -265,7 +267,7 @@ export default function FirstTimerAttentionQueue({compact=false}) {
       .ftClaim{margin-top:9px;padding:8px;border-radius:8px;background:rgba(214,184,106,.06);color:#e6d5aa;font-size:9px}.ftClaim button{margin-left:5px;border:0;background:none;color:#f2dfac;text-decoration:underline;font-size:9px;cursor:pointer}
       .ftInterpretation{display:grid;gap:4px;margin-top:9px;padding:8px;border-radius:8px;background:rgba(110,168,138,.06);color:rgba(255,255,255,.64);font-size:9px;line-height:1.4}.ftInterpretation strong{color:#a8d9bd}
       .ftModalFooter{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.08);color:rgba(255,255,255,.43);font-size:9px;line-height:1.4}.ftDone{flex-shrink:0;min-height:38px;padding:0 12px;border:1px solid rgba(255,255,255,.11);border-radius:9px;background:rgba(255,255,255,.05);color:white;font-size:10px;cursor:pointer}
-      @media(max-width:600px){.ftOverlay{padding:7px}.ftModal{max-height:96dvh;padding:12px;border-radius:15px}.ftModalHeader h2{font-size:16px}.ftSteps{grid-template-columns:1fr}.ftStep{padding:10px}.ftModalFooter{align-items:flex-start;flex-direction:column}.ftDone{width:100%}}
+      @media(max-width:600px){.ftOverlay{padding:7px} .ftModal{max-height:96vh;max-height:96dvh;padding:12px;border-radius:15px}.ftModalHeader h2{font-size:16px}.ftSteps{grid-template-columns:1fr}.ftStep{padding:10px}.ftModalFooter{align-items:flex-start;flex-direction:column}.ftDone{width:100%}}
     `}</style>
   </section>;
 }

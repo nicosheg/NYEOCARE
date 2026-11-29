@@ -120,6 +120,11 @@ for(const [note,expected] of [
 ]) {
   assert.equal(getFirstTimerSensitiveSummary(note).support_request,expected,'support intent: '+note);
 }
+assert.equal(getFirstTimerSensitiveSummary("I don't need support, but please help me.").support_conflict,true,
+  'contradictory support language must be flagged for human clarification');
+assert.ok(interpreter.includes('sensitiveSummary.support_conflict')&&
+  interpreter.includes("&&sensitiveSummary.support_request"),
+  'contradictory support notes must not be sent to the model, and a support label requires deterministic explicit support evidence');
 assert.equal(getFirstTimerSensitiveSummary('You can reach me at nicholas@example.com').restricted,true,
   'email addresses must force restricted human review');
 assert.equal(getFirstTimerSensitiveSummary('Please call 08031234567').restricted,true,

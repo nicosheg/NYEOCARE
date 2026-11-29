@@ -151,7 +151,7 @@ assert.ok(service.includes("type: 'FIRST_TIMER_WELCOME_CREATED'")&&
   service.includes('ar.present=true AND ar.confirmed=true')&&
   service.includes('NOT EXISTS')&&service.includes('first-timer-welcome:'),
   'a journey must be created once, only after a closed session has confirmed first participation');
-assert.ok(service.includes("type: 'FIRST_TIMER_STEP_RECORDED'")&&
+assert.ok(/type:\s*'FIRST_TIMER_STEP_RECORDED'/.test(service)&&
   service.includes('first-timer-step:')&&service.includes('request_fingerprint'),
   'each step must be auditable and idempotent');
 assert.ok(service.includes("NOW()+INTERVAL '3 minutes'")&&

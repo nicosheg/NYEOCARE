@@ -100,7 +100,6 @@ export default function AttendanceModal({isOpen,onClose}){
   const[total,setTotal]=useState(0);
   const[present,setPresent]=useState(0);
   const[loadingMore,setLoadingMore]=useState(false);
-  const[welcomeSavingIds,setWelcomeSavingIds]=useState([]);
   const mounted=useRef(false);
   const[networkOnline,setNetworkOnline]=useState(true);
   const[compactViewport,setCompactViewport]=useState(false);
@@ -968,6 +967,9 @@ export default function AttendanceModal({isOpen,onClose}){
   };
 
   const addVisitor=async(identityReview=null)=>{
+    const reviewPayload=identityReview&&typeof identityReview==='object'&&!Array.isArray(identityReview)&&identityReview.confirmed===true&&Array.isArray(identityReview.candidate_ids)
+      ? {confirmed:true,candidate_ids:identityReview.candidate_ids.filter(id=>typeof id==='string')}
+      : null;
     if(!session||session.status!=='active'||!networkOnline||addingVisitor)return;
     const fullName=visitorName.trim(),rawPhone=visitorPhone.trim();
     if(!fullName){setError('Enter the visitor’s name first.');return}
@@ -980,7 +982,7 @@ export default function AttendanceModal({isOpen,onClose}){
       let response=await fetchAttendanceWithTimeout('/api/attendance/add-visitor',{
         method:'POST',
         headers:{'Content-Type':'application/json',Authorization:'Bearer '+auth.access_token},
-        body:JSON.stringify({session_id:session.session_id,request_id:requestId,full_name:fullName,phone:rawPhone||null,contact_consent:visitorContactConsent,...(identityReview?{identity_review:identityReview}:{})})
+        body:JSON.stringify({session_id:session.session_id,request_id:requestId,full_name:fullName,phone:rawPhone||null,contact_consent:visitorContactConsent,...(reviewPayload?{identity_review:reviewPayload}:{})})
       });
       if(response.status===401){
         auth=await getClientSession({forceRefresh:true}).catch(()=>null);
@@ -1002,7 +1004,7 @@ export default function AttendanceModal({isOpen,onClose}){
         return;
       }
       const wasAlreadyInRoster=people.some(p=>String(p.id)===String(data.person.id))||fieldRoster.some(p=>String(p.id)===String(data.person.id))||fieldRosterRef.current.some(p=>String(p.id)===String(data.person.id));
-      const person={...data.person,marked:false,marked_by_name:null,first_visit_candidate:data.person.first_visit_candidate===true,first_visit_welcome_recorded:data.person.first_visit_welcome_recorded===true};
+      const person={...data.person,marked:false,marked_by_name:null,first_visit_candidate:data.person.first_visit_candidate===true};
       setPeople(current=>{
         if(query.trim()&&!localRosterSearch([person],query,1).length)return current;
         const next=[...current.filter(p=>String(p.id)!==String(person.id)),person];
@@ -1106,39 +1108,6 @@ export default function AttendanceModal({isOpen,onClose}){
     try{await fetchPage(session,query,cursor,true)}
     catch(e){setError(e.message||'Could not load more people.')}
     finally{if(mounted.current)setLoadingMore(false)}
-  };
-
-  const recordFirstVisitWelcome=async(person)=>{
-    if(!session||session.status!=='active'||closing||!person?.first_visit_candidate||!person?.marked||person?.first_visit_welcome_recorded)return;
-    if(!networkOnline||pendingCount>0){
-      setNotice('Welcome them warmly in person now. Once attendance finishes syncing, record the welcome here; nothing has been recorded yet.');
-      return;
-    }
-    const personId=String(person.id);
-    if(welcomeSavingIds.includes(personId))return;
-    setWelcomeSavingIds(current=>[...current,personId]);
-    setError('');
-    try{
-      const auth=await getClientSession();
-      if(!auth)throw Error('Your sign-in session expired. Reopen attendance before recording this welcome.');
-      const response=await fetchAttendanceWithTimeout('/api/attendance/first-visit-welcome',{
-        method:'POST',
-        headers:{'Content-Type':'application/json',Authorization:'Bearer '+auth.access_token},
-        body:JSON.stringify({session_id:session.session_id,people_id:personId})
-      },ATTENDANCE_REQUEST_TIMEOUT_MS);
-      const data=await read(response);
-      if(!response.ok||!data.success)throw Error(data.error||'The welcome could not be recorded.');
-      const updated={...person,first_visit_welcome_recorded:true};
-      setPeople(current=>current.map(p=>String(p.id)===personId?{...p,first_visit_welcome_recorded:true}:p));
-      setFieldRoster(current=>current.map(p=>String(p.id)===personId?{...p,first_visit_welcome_recorded:true}:p));
-      await saveFieldPeople(session.session_id,session.user_id,[updated]).catch(()=>{});
-      setNotice(data.already_recorded?'This welcome was already saved.':'Welcome recorded. ARIA will keep this as the first-visit outcome for this session, so it will not create a duplicate follow-up.');
-      publishDataChange('attendance');
-    }catch(e){
-      if(mounted.current)setError(e.message||'The welcome could not be recorded safely.');
-    }finally{
-      if(mounted.current)setWelcomeSavingIds(current=>current.filter(id=>id!==personId));
-    }
   };
 
   const keep=async()=>{
@@ -1379,7 +1348,7 @@ export default function AttendanceModal({isOpen,onClose}){
           <span style={{...sub,fontSize:11}}>This adds the person as a Visitor only. It does not make them a member or worker, and no message is sent.</span>
           <div style={{display:'flex',justifyContent:'flex-end',gap:8,flexWrap:'wrap'}}>
             <button type="button" style={discardButton} disabled={addingVisitor} onClick={()=>{visitorRequestId.current='';setShowAddVisitor(false);setVisitorName('');setVisitorPhone('');setVisitorContactConsent(false)}}>Cancel</button>
-            <button type="button" style={{...primary,opacity:addingVisitor||!visitorName.trim()||!networkOnline||Boolean(visitorPhone.trim()&&!visitorContactConsent)?0.55:1}} disabled={addingVisitor||!visitorName.trim()||!networkOnline||Boolean(visitorPhone.trim()&&!visitorContactConsent)} onClick={addVisitor}>{addingVisitor?'Adding…':'Save visitor'}</button>
+            <button type="button" style={{...primary,opacity:addingVisitor||!visitorName.trim()||!networkOnline||Boolean(visitorPhone.trim()&&!visitorContactConsent)?0.55:1}} disabled={addingVisitor||!visitorName.trim()||!networkOnline||Boolean(visitorPhone.trim()&&!visitorContactConsent)} onClick={()=>addVisitor()}>{addingVisitor?'Adding…':'Save visitor'}</button>
           </div>
         </div>}
         
@@ -1397,25 +1366,6 @@ export default function AttendanceModal({isOpen,onClose}){
                     {attendanceGroupFilter==='all'&&Object.prototype.hasOwnProperty.call(p,'attendance_group')&&<small style={{padding:'2px 6px',borderRadius:999,border:'1px solid rgba(255,255,255,.08)',background:'rgba(255,255,255,.035)',color:'rgba(245,247,250,.43)',fontSize:9,lineHeight:1.2}}>{attendanceGroupLabel(p.attendance_group||'unassigned')}</small>}
                   </div>
                   {p.marked&&<small style={{display:'block',...(compactViewport?mobilePresentMeta:{})}}>{'Present'+(p.marked_by_name?' · '+p.marked_by_name:'')}</small>}
-                  {p.marked&&p.first_visit_candidate===true&&(
-                    <div style={compactViewport?mobileFirstVisitWelcomeRow:firstVisitWelcomeRow}>
-                      {p.first_visit_welcome_recorded===true
-                        ? <small style={firstVisitWelcomeDone}>✓ Welcomed in person</small>
-                        : <>
-                            <small style={firstVisitWelcomeHint}>First recorded attendance · welcome warmly if appropriate</small>
-                            <button
-                              type="button"
-                              style={{...firstVisitWelcomeButton,...((!networkOnline||pendingCount>0||closing||session.status!=='active'||welcomeSavingIds.includes(String(p.id)))?firstVisitWelcomeButtonDisabled:{})}}
-                              disabled={!networkOnline||pendingCount>0||closing||session.status!=='active'||welcomeSavingIds.includes(String(p.id))}
-                              onClick={()=>recordFirstVisitWelcome(p)}
-                              aria-label={`Record in-person welcome for ${personDisplayName(p)}`}
-                            >
-                              {welcomeSavingIds.includes(String(p.id))?'Saving…':!networkOnline||pendingCount>0?'Sync to record':'Welcomed in person'}
-                            </button>
-                          </>
-                      }
-                    </div>
-                  )}
                 </div>
               </div>
               <button

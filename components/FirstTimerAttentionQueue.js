@@ -24,7 +24,6 @@ export default function FirstTimerAttentionQueue({compact=false}) {
   const [selected,setSelected]=useState(null);
   const [intent,setIntent]=useState('');
   const [note,setNote]=useState('');
-  const [alreadyKnown,setAlreadyKnown]=useState(false);
   const [preference,setPreference]=useState('');
   const [busy,setBusy]=useState('');
   const [loading,setLoading]=useState(true);
@@ -74,7 +73,6 @@ export default function FirstTimerAttentionQueue({compact=false}) {
     setSelected(item);
     setIntent(item.step1?.visit_intention||'');
     setNote(item.note||'');
-    setAlreadyKnown(item.step1?.already_known===true);
     setPreference(item.step2?.contact_preference||'');
     setNotice('');setError('');
     for(const [step,stepState] of [['understand',item.step1],['contact',item.step2]]) {
@@ -133,7 +131,6 @@ export default function FirstTimerAttentionQueue({compact=false}) {
         payload.visit_intention=intent;
         payload.note=note;
         payload.clear_note=note.trim()===''&&Boolean(selected.note);
-        payload.already_known=alreadyKnown;
       }
       if(step==='contact'&&status==='completed')payload.contact_preference=preference;
       await request(payload);
@@ -197,7 +194,6 @@ export default function FirstTimerAttentionQueue({compact=false}) {
             <div className="ftChoices">
               {INTENTIONS.map(([value,label])=><label className={'ftChoice '+(intent===value?'ftChoiceSelected':'')} key={value}><input type="radio" name={'intent-'+selected.id} checked={intent===value} onChange={()=>setIntent(value)}/><span>{label}</span></label>)}
             </div>
-            <label className="ftKnown"><input type="checkbox" checked={alreadyKnown} onChange={event=>setAlreadyKnown(event.target.checked)}/><span>This is already known. I don't need to ask again.</span></label>
             <label className="ftFieldLabel" htmlFor={'ft-note-'+selected.id}>Anything else worth remembering? <span>(Optional)</span></label>
             {selected.note_hidden?<p className="ftPrivateNote">A private note was recorded by another authorised operator. Its contents are restricted to its author and authorised leadership.</p>:<textarea id={'ft-note-'+selected.id} value={note} onChange={event=>setNote(event.target.value)} maxLength={1200} rows={3} placeholder="A short note, if useful. Leave blank when there is nothing else to remember."/>}
             <div className="ftStepActions">

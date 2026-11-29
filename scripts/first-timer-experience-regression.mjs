@@ -22,7 +22,7 @@ const contactPreference=read('lib/aria/contactPreference.js');
 const people=read('pages/api/attendance/people.js');
 const fieldRoster=read('pages/api/attendance/field-roster.js');
 const fieldChanges=read('pages/api/attendance/field-changes.js');
-const permissionMigration=read('supabase/migrations/20261129090000_explicit_later_permission_supersedes_no_contact.sql');
+const permissionMigration=read('supabase/migrations/20261129082757_explicit_later_permission_supersedes_no_contact.sql');
 
 const cases=[
   ['negative',"David said, don't call me. I'll reach out when I'm ready.",'declined'],

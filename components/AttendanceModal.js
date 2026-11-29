@@ -1370,6 +1370,7 @@ export default function AttendanceModal({isOpen,onClose}){
               </div>
               <button
                 style={{...markButton,...(compactViewport?mobileMarkButton:{}),...(p.marked?doneButton:{})}}
+                aria-label={p.marked?'Remove '+personDisplayName(p)+' from present':'Mark '+personDisplayName(p)+' present'}
                 disabled={closing||session.status!=='active'}
                 onClick={()=>mark(p.id,Boolean(p.marked))}
               >

@@ -11,6 +11,7 @@ const privatePrivacyGuardMigration = read('supabase/migrations/20261126094045_us
 const explicitPermissionSupersessionMigration = read('supabase/migrations/20261129090000_explicit_later_permission_supersedes_no_contact.sql');
 const intake = read('pages/api/aria/intake.js');
 const review = read('pages/api/aria/intake-review.js');
+const contextActions = read('pages/api/person/context-actions.js');
 const emitter = read('lib/aria/eventEmitter.js');
 const processor = read('lib/aria/eventProcessor.js');
 const recommendation = read('lib/aria/recommendationEngine.js');
@@ -166,6 +167,12 @@ assert.ok(attendance.includes("metadata->>'do_not_contact'='true'") &&
   attendance.includes("metadata->>'superseded_at' IS NULL") &&
   attendance.includes('aria_care_contexts'),
   'attendance-derived care must continue honoring only active no-contact context');
+assert.ok(contextActions.includes("metadata->>'superseded_at' IS NULL")&&
+  careEngine.includes("metadata->>'superseded_at' IS NULL")&&
+  recommendation.includes("metadata->>'superseded_at' IS NULL")&&
+  review.includes("metadata->>'superseded_at' IS NULL")&&
+  followUp.includes("metadata->>'superseded_at' IS NULL"),
+  'every direct no-contact read path must ignore only explicitly superseded context rows');
 
 
 assert.ok(temporal.includes("e.privacy_class='standard'") &&

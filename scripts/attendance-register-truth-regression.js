@@ -188,10 +188,10 @@ assert.ok(!files.churchProfile.includes('Allow register-based attendance reviews
 
 const attendancePeopleApi=read('pages/api/attendance/people.js');
 const attendanceFieldChangesApi=read('pages/api/attendance/field-changes.js');
-assert.ok(attendancePeopleApi.includes('p.phone,p.type,p.attendance_group,\\n         COALESCE(ar.present,false) marked,'),
+assert.ok(attendancePeopleApi.includes('p.phone,p.type,p.attendance_group,\n         COALESCE(ar.present,false) marked,'),
   'the attendance roster SELECT must keep every projected column comma-separated');
 const deltaQueryStart=attendanceFieldChangesApi.indexOf('const created = await pool.query(');
-const deltaQueryEnd=attendanceFieldChangesApi.indexOf('\\n      );',deltaQueryStart);
+const deltaQueryEnd=attendanceFieldChangesApi.indexOf('\n      );',deltaQueryStart);
 assert.ok(deltaQueryStart>=0&&deltaQueryEnd>deltaQueryStart,
   'incremental people sync query must remain present and parseable');
 const deltaQueryBlock=attendanceFieldChangesApi.slice(deltaQueryStart,deltaQueryEnd);

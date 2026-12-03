@@ -28,11 +28,27 @@ function safeInternalPath(value) {
 }
 function FirstTimerNotificationStack({items,onOpen,expanded,onToggle,variant='inline',canToggle=true}) {
   const touchStartY = useRef(null);
-  const onTouchStart = event => { touchStartY.current = event.touches?.[0]?.clientY ?? null; };
+  const didSwipeRef = useRef(false);
+  const onTouchStart = event => {
+    touchStartY.current = event.touches?.[0]?.clientY ?? null;
+    didSwipeRef.current = false;
+  };
   const onTouchEnd = event => {
     const endY = event.changedTouches?.[0]?.clientY;
-    if (Number.isFinite(touchStartY.current) && Number.isFinite(endY) && !expanded && touchStartY.current-endY>26) onToggle();
+    const didSwipe = Number.isFinite(touchStartY.current) &&
+      Number.isFinite(endY) && !expanded && touchStartY.current-endY>26;
+    if (didSwipe) {
+      didSwipeRef.current = true;
+      onToggle();
+    }
     touchStartY.current = null;
+  };
+  const openItem = item => {
+    if (didSwipeRef.current) {
+      didSwipeRef.current = false;
+      return;
+    }
+    onOpen(item);
   };
   const onWheel = event => { if (!expanded && event.deltaY < -6) onToggle(); };
   if (!items?.length) return null;
@@ -44,7 +60,7 @@ function FirstTimerNotificationStack({items,onOpen,expanded,onToggle,variant='in
           const layer=preview.length-1-index;
           return <div key={item.id} className={'ftStackLayer ftStackLayer-'+layer} aria-hidden="true"/>;
         })}
-        <button type="button" className="ftStackFront" onClick={()=>onOpen(headline)} aria-label={'Open first-timer care for '+headline.person_name}>
+        <button type="button" className="ftStackFront" onClick={()=>openItem(headline)} aria-label={'Open first-timer care for '+headline.person_name}>
           <span className="ftStackIcon" aria-hidden="true">✦</span>
           <span className="ftStackFrontCopy"><span>FIRST-TIMER · SHARED CARE</span><strong>{headline.person_name}</strong><small>Step 1 {stepStateLabel(headline.step1)} · Step 2 {stepStateLabel(headline.step2)}</small></span>
           <span className="ftStackFrontArrow" aria-hidden="true">↗</span>
@@ -56,7 +72,7 @@ function FirstTimerNotificationStack({items,onOpen,expanded,onToggle,variant='in
       </div>
     </> : <>
       <div className="ftExpandedList" aria-label="All first-timer notifications">
-        {items.map(item=><button type="button" className="ftExpandedNotification" key={item.id} onClick={()=>onOpen(item)} aria-label={'Open person journey for '+item.person_name}>
+        {items.map(item=><button type="button" className="ftExpandedNotification" key={item.id} onClick={()=>openItem(item)} aria-label={'Open person journey for '+item.person_name}>
           <span className="ftExpandedCopy"><span className="ftExpandedEyebrow">FIRST-TIMER · {item.session_name||'Service'}</span><strong>{item.person_name}</strong><small>Step 1 {stepStateLabel(item.step1)} · Step 2 {stepStateLabel(item.step2)}</small></span>
           <span className={'ftExpandedStatus ftExpandedStatus-'+item.status}>{item.status==='in_progress'?'In progress':item.status==='completed'?'Completed':item.status==='dismissed'?'Dismissed':'Waiting'}<b aria-hidden="true">↗</b></span>
         </button>)}

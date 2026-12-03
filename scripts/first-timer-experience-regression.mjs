@@ -16,6 +16,7 @@ const evidenceInterpreter=read('lib/aria/firstTimerEvidence.js');
 const queue=read('components/FirstTimerAttentionQueue.js');
 const home=read('components/WorkToday.js');
 const homePage=read('pages/index.js');
+const homeBootstrap=read('pages/api/home/bootstrap.js');
 const queueVisibility=read('lib/aria/queueVisibility.js');
 const leadership=read('components/CareLeadershipPanel.js');
 const queueApi=read('pages/api/aria/first-timer.js');
@@ -297,6 +298,18 @@ assert.ok(queue.includes("preference===selected.step2?.contact_preference")&&
   'unchanged steps cannot create duplicate audit events and the UI does not claim the first-ever visit');
 assert.ok(home.includes('FirstTimerAttentionQueue compact')&&leadership.includes('FirstTimerAttentionQueue'),
   'the shared cards must be integrated into ARIA Today and Team Care, not a new notification centre');
+assert.equal(isRetiredWelcomeProjection({metadata:{first_session:true}}),true,
+  'legacy first_session boolean markers must be suppressed');
+assert.equal(isRetiredWelcomeProjection({metadata:{kind:'care_first_check_in'}}),true,
+  'legacy care_first_check_in markers must be suppressed');
+assert.equal(isRetiredWelcomeProjection({metadata:{},action_metadata:{kind:'care_first_check_in'}}),true,
+  'an empty metadata object must not mask a legacy action_metadata marker');
+assert.equal(isRetiredWelcomeProjection({payload:{metadata:{first_session:'true'}}}),true,
+  'nested daily queue payload markers must be suppressed');
+assert.equal(isRetiredWelcomeProjection({payload:{action_metadata:{first_visit_required:true}}}),true,
+  'nested first-visit-required payload markers must be suppressed');
+assert.equal(isRetiredWelcomeProjection({task_kind:'follow_up',metadata:{kind:'manual_care_responsibility'}}),false,
+  'ordinary manual care responsibilities must remain visible');
 assert.ok(isRetiredWelcomeProjection({metadata:{kind:'new_person_welcome'}})&&
   isRetiredWelcomeProjection({metadata:{kind:'first_session_check_in'}})&&
   isRetiredWelcomeProjection({task_kind:'follow_up',metadata:{first_visit_required:true}})&&
@@ -307,10 +320,23 @@ assert.ok(isRetiredWelcomeProjection({metadata:{kind:'new_person_welcome'}})&&
 assert.ok(home.includes('rawItems.filter(item=>!isRetiredWelcomeProjection(item))')&&
   homePage.includes('isRetiredWelcomeProjection(item)'),
   'cached legacy welcome projections must never render as current first-timer work');
-assert.ok(homePage.includes("home:bootstrap:v3:")&&
-  homePage.includes("'home:bootstrap:v2:'+session.user.id")&&
+assert.ok(homePage.includes('sanitizeHomeBootstrap')&&
+  homePage.includes('const next=sanitizeHomeBootstrap(await response.json())')&&
+  homePage.includes('const cached=sanitizeHomeBootstrap(cachedRaw)'),
+  'both cached and fresh homepage payloads must be sanitized before rendering or caching');
+assert.ok(homePage.includes("home:bootstrap:v4:")&&
+  homePage.includes("'home:bootstrap:v3:'+session.user.id")&&
   homePage.includes('legacyCacheKeys.forEach(clearCached)'),
-  'both previous home bootstrap cache versions must be invalidated before the new cache is read');
+  'all prior home bootstrap cache versions must be invalidated before the new cache is read');
+assert.ok(homeBootstrap.includes('isRetiredWelcomeProjection')&&
+  homeBootstrap.includes('queueItems.filter(item=>!isRetiredWelcomeProjection(item))')&&
+  homeBootstrap.includes('candidateItems.filter(item=>!isRetiredWelcomeProjection(item))'),
+  'server Home bootstrap must remove retired first-timer projections from every queue source before returning data');
+assert.ok(dailyQueue.includes("care_first_check_in")&&
+  dailyQueue.includes("action_metadata->>'first_session'")&&
+  dailyQueue.includes("action_metadata->>'first_visit_required'")&&
+  dailyQueue.includes('if(isRetiredWelcomeProjection({metadata:m,action_metadata:m}))continue'),
+  'daily queue source queries and projection building must reject every retired first-timer marker');
 assert.ok(queue.includes('const requestSequence=useRef(0)')&&
   queue.includes('const sequence=++requestSequence.current')&&
   queue.includes('if(sequence!==requestSequence.current)return')&&

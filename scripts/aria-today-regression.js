@@ -42,7 +42,7 @@ expect(queue.includes('const overdueRows=[...existingByKey.values()]'),'Overdue 
 expect(queue.includes("status='pending',updated_at=NOW()"),'Overdue deferred queue items must become actionable again.');
 expect(queue.includes("welcome?'Draft welcome':'Review action'"),'New-person welcome actions must not be mislabeled as generic action reviews.');
 expect(home.includes("getDailyQueue(orgId,req.user.id)"),'Home must consume the canonical Daily Queue.');
-expect(home.includes("consolidateDuplicateWelcomeItems(queueItems,dailyQueue.candidateItems||queueItems)"),'Same-name welcome tasks must be summarized using current and later queue candidates.');
+expect(home.includes("consolidateDuplicateWelcomeItems(canonicalQueueItems,canonicalCandidates)")&&home.includes('isRetiredWelcomeProjection'),'Same-name welcome tasks must be summarized using current and later queue candidates after retired first-timer projections are filtered.');
 expect(queue.includes("candidateItems:sourceItems||[]"),'Home must receive all open candidates so duplicate warnings do not depend on which item is scheduled for today.');
 expect(home.includes("kind:'possible_duplicate_identity'"),'Duplicate identity warning must explain that merging requires human confirmation.');
 expect(index.includes("item?.task_kind==='identity_review'"),'Daily briefing must group duplicate warnings as identity review.');

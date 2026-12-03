@@ -278,13 +278,13 @@ assert.ok(queue.includes('ARIA · FIRST-TIMER CARE')&&queue.includes('STEP 1')&&
   queue.includes('Looking for a church to belong to')&&queue.includes('Invited by someone')&&
   queue.includes('Other / not sure')&&queue.includes('Prefer not to say')&&
   queue.includes('Anything else worth remembering?')&&queue.includes('Done — continue')&&
-  queue.includes("We haven't asked yet.")&&queue.includes('Close conversation'),
-  'the UI must implement the approved single-screen two-step conversation with optional notes and the three contact states');
+  queue.includes("We haven't asked yet.")&&queue.includes('Back to ARIA Today'),
+  'the Person Journey detail screen must preserve the approved two-step conversation with optional notes and the three contact states');
 assert.ok(queue.includes('dismissed')&&queue.includes('History')&&queue.includes('See all')&&
   queue.includes('Both steps save independently')&&queue.includes('No follow-up is created or sent automatically'),
   'completed and dismissed steps must remain distinct, with a compact shared multi-visitor queue');
 assert.ok(queue.includes("import ModalPortal from './ModalPortal'")&&queue.includes('<ModalPortal>')&&queue.includes('</ModalPortal>'),
-  'the first-timer dialog must render through the shared modal portal to avoid parent stacking-context clipping');
+  'the compact first-timer notification stack must render through the shared modal portal to avoid parent stacking-context clipping');
 assert.ok(queue.includes("selected.step1?.status==='dismissed'")&&
   queue.includes("selected.step2?.status==='dismissed'")&&
   queue.includes("selected.step2?.status==='completed'?'Update preference':'Save preference'")&&

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { classifyExplicitContactStatement, isContactPreferenceConflict } from '../lib/aria/contactEvidence.js';
 import { getFirstTimerSensitiveSummary } from '../lib/aria/firstTimerEvidence.js';
+import { isRetiredWelcomeProjection } from '../lib/aria/queueVisibility.js';
 
 const read=path=>fs.readFileSync(path,'utf8');
 const attendance=read('components/AttendanceModal.js');
@@ -296,12 +297,20 @@ assert.ok(queue.includes("preference===selected.step2?.contact_preference")&&
   'unchanged steps cannot create duplicate audit events and the UI does not claim the first-ever visit');
 assert.ok(home.includes('FirstTimerAttentionQueue compact')&&leadership.includes('FirstTimerAttentionQueue'),
   'the shared cards must be integrated into ARIA Today and Team Care, not a new notification centre');
-assert.ok(queueVisibility.includes("'new_person_welcome'")&&queueVisibility.includes("'first_session_check_in'")&&
-  home.includes('rawItems.filter(item=>!isRetiredWelcomeProjection(item))')&&
+assert.ok(isRetiredWelcomeProjection({metadata:{kind:'new_person_welcome'}})&&
+  isRetiredWelcomeProjection({metadata:{kind:'first_session_check_in'}})&&
+  isRetiredWelcomeProjection({task_kind:'follow_up',metadata:{first_visit_required:true}})&&
+  isRetiredWelcomeProjection({label:'WELCOME'})&&
+  isRetiredWelcomeProjection({draft_action_type:'welcome_and_onboard'})&&
+  !isRetiredWelcomeProjection({task_kind:'follow_up',metadata:{kind:'manual_care_responsibility'}}),
+  'all known retired first-visit projections are hidden without hiding ordinary care responsibilities');
+assert.ok(home.includes('rawItems.filter(item=>!isRetiredWelcomeProjection(item))')&&
   homePage.includes('isRetiredWelcomeProjection(item)'),
-  'stale cached legacy welcome projections must never render as current first-timer work');
-assert.ok(homePage.includes("home:bootstrap:v2:")&&homePage.includes('clearCached(legacyCacheKey)'),
-  'the home bootstrap cache namespace must invalidate payloads from the retired welcome workflow');
+  'cached legacy welcome projections must never render as current first-timer work');
+assert.ok(homePage.includes("home:bootstrap:v3:")&&
+  homePage.includes("'home:bootstrap:v2:'+session.user.id")&&
+  homePage.includes('legacyCacheKeys.forEach(clearCached)'),
+  'both previous home bootstrap cache versions must be invalidated before the new cache is read');
 assert.ok(queue.includes('const requestSequence=useRef(0)')&&
   queue.includes('const sequence=++requestSequence.current')&&
   queue.includes('if(sequence!==requestSequence.current)return')&&

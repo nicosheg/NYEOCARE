@@ -1,5 +1,5 @@
 // pages/index.js
-import{useEffect,useRef,useState}from'react';import{useRouter}from'next/router';import dynamic from'next/dynamic';import{getClientSession,refreshClientSession}from'../lib/clientSession';import{getCached,setCached,clearCached,publishDataChange,subscribeDataChange}from'../lib/appData';import{isRetiredWelcomeProjection}from'../lib/aria/queueVisibility';import{useOnboarding}from'../components/OnboardingProvider';import Layout from'../components/Layout';import FirstExperience from'../components/FirstExperience';import ClientErrorBoundary from'../components/ClientErrorBoundary';import AriaProcessingStatus from'../components/AriaProcessingStatus';import ModalPortal from'../components/ModalPortal';import WorkToday from'../components/WorkToday';import OperatorExperiencePulse from'../components/OperatorExperiencePulse';import CareLeadershipPanel from'../components/CareLeadershipPanel';const AttendanceModal=dynamic(()=>import('../components/AttendanceModal'),{ssr:false});const ScanModal=dynamic(()=>import('../components/ScanModal'),{ssr:false});const ReviewCenterTab=dynamic(()=>import('../components/ReviewCenterTab'),{ssr:false});
+import{useEffect,useRef,useState}from'react';import{useRouter}from'next/router';import dynamic from'next/dynamic';import{getClientSession,refreshClientSession}from'../lib/clientSession';import{getCached,setCached,clearCached,publishDataChange,subscribeDataChange}from'../lib/appData';import{isRetiredWelcomeProjection,sanitizeHomeBootstrap}from'../lib/aria/queueVisibility';import{useOnboarding}from'../components/OnboardingProvider';import Layout from'../components/Layout';import FirstExperience from'../components/FirstExperience';import ClientErrorBoundary from'../components/ClientErrorBoundary';import AriaProcessingStatus from'../components/AriaProcessingStatus';import ModalPortal from'../components/ModalPortal';import WorkToday from'../components/WorkToday';import OperatorExperiencePulse from'../components/OperatorExperiencePulse';import CareLeadershipPanel from'../components/CareLeadershipPanel';const AttendanceModal=dynamic(()=>import('../components/AttendanceModal'),{ssr:false});const ScanModal=dynamic(()=>import('../components/ScanModal'),{ssr:false});const ReviewCenterTab=dynamic(()=>import('../components/ReviewCenterTab'),{ssr:false});
 async function reportAttendanceOpenRequested(){
  try{
   const auth=await getClientSession().catch(()=>null);
@@ -14,28 +14,6 @@ async function reportAttendanceOpenRequested(){
   return response.ok;
  }catch(error){console.warn('[ATTENDANCE_UI] Could not report the Attendance open attempt:',error?.message||error);return false}
 }
-const sanitizeHomeBootstrap=value=>{
- if(!value||typeof value!=='object')return value;
- const filterItems=items=>Array.isArray(items)?items.filter(item=>!isRetiredWelcomeProjection(item)):items;
- const rawQueueItems=Array.isArray(value.queue?.items)?value.queue.items:[];
- const queueItems=filterItems(rawQueueItems);
- const removedQueueItems=rawQueueItems.length-queueItems.length;
- const rawBriefingItems=Array.isArray(value.briefing?.items)?value.briefing.items:[];
- const briefingItems=filterItems(rawBriefingItems);
- const categories=value.categories&&typeof value.categories==='object'
-  ?Object.fromEntries(Object.entries(value.categories).map(([key,items])=>[key,filterItems(items)]))
-  :value.categories;
- return{
-  ...value,
-  queue:value.queue?{
-   ...value.queue,
-   ...(Array.isArray(value.queue.items)?{items:queueItems}:{}),
-   ...(removedQueueItems?{todayCount:Math.max(0,(Number(value.queue.todayCount)||rawQueueItems.length)-removedQueueItems)}:{})
-  }:value.queue,
-  briefing:value.briefing?{...value.briefing,...(Array.isArray(value.briefing.items)?{items:briefingItems}:{})}:value.briefing,
-  categories
- };
-};
 const greeting=()=>{const h=new Date().getHours();return h>=5&&h<12?'Good morning.':h>=12&&h<17?'Good afternoon.':h>=17&&h<21?'Good evening.':'Good night.'};
 export default function ARIAHome(){const router=useRouter(),onboarding=useOnboarding();const[data,setData]=useState(null),[loading,setLoading]=useState(true),[briefOpen,setBriefOpen]=useState(false),[briefTab,setBriefTab]=useState('work'),[briefIntro,setBriefIntro]=useState(false),[scan,setScan]=useState(false),[attendance,setAttendance]=useState(false),[review,setReview]=useState(false),[live,setLive]=useState(false),[reviewCount,setReviewCount]=useState(0),[timeGreeting,setTimeGreeting]=useState(greeting()),[selected,setSelected]=useState(null),[ariaAttendance,setAriaAttendance]=useState(null);const openAttendance=()=>{setAttendance(true);void reportAttendanceOpenRequested()};const lastLoadAt=useRef(0),retryRef=useRef(null),retryAttemptRef=useRef(0),forceRefreshRef=useRef(false),ariaProcessingSeenRef=useRef(false);
 const load=async({background=false,force=false}={})=>{

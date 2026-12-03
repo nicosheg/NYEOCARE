@@ -22,9 +22,9 @@ const load=async({background=false,force=false}={})=>{
   try{
    let session=await getClientSession();
    if(!session){await router.replace('/login');return}
-   const legacyCacheKey='home:bootstrap:'+session.user.id;
-   clearCached(legacyCacheKey);
-   const cacheKey='home:bootstrap:v2:'+session.user.id;
+   const legacyCacheKeys=['home:bootstrap:'+session.user.id,'home:bootstrap:v2:'+session.user.id];
+   legacyCacheKeys.forEach(clearCached);
+   const cacheKey='home:bootstrap:v3:'+session.user.id;
    const cached=getCached(cacheKey);
    if(cached){
     setData(cached);setReviewCount(Number(cached.reviewCount||cached.director?.pending_scan_reviews)||0);

@@ -342,7 +342,9 @@ assert.ok(queue.includes('const requestSequence=useRef(0)')&&
   queue.includes('if(sequence!==requestSequence.current)return')&&
   queue.includes('sequence===requestSequence.current&&!silent'),
   'out-of-order first-timer refresh responses must not overwrite newer canonical queue state');
-assert.ok(dailyQueue.includes("NOT IN('scan_review_required','new_person_welcome','first_session_check_in')"),
+assert.ok(dailyQueue.includes("NOT IN('scan_review_required','new_person_welcome','first_session_check_in','care_first_check_in')")&&
+  dailyQueue.includes("action_metadata->>'first_session'")&&
+  dailyQueue.includes("action_metadata->>'first_visit_required'"),
   'legacy automatic first-session actions must not reappear in the shared queue');
 assert.ok(contactPreference.includes('persistDoNotContact')&&contactPreference.includes('explicitLaterAllow'),
   'shared contact preference writes and later explicit permission changes must use one canonical writer');

@@ -310,6 +310,7 @@ assert.equal(isRetiredWelcomeProjection({payload:{action_metadata:{first_visit_r
   'nested first-visit-required payload markers must be suppressed');
 assert.equal(isRetiredWelcomeProjection({task_kind:'follow_up',metadata:{kind:'manual_care_responsibility'}}),false,
   'ordinary manual care responsibilities must remain visible');
+// Exercise the same sanitization boundary used for cache hits and fresh Home responses.
 const legacyHomeCard={id:'legacy-first-visit',task_kind:'follow_up',metadata:{first_session:true}};
 const ordinaryCareCard={id:'ordinary-care',task_kind:'action',metadata:{kind:'manual_care_responsibility'}};
 const sanitizedHome=sanitizeHomeBootstrap({

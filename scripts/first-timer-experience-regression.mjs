@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { classifyExplicitContactStatement, isContactPreferenceConflict } from '../lib/aria/contactEvidence.js';
 import { getFirstTimerSensitiveSummary } from '../lib/aria/firstTimerEvidence.js';
-import { isRetiredWelcomeProjection } from '../lib/aria/queueVisibility.js';
+import { isRetiredWelcomeProjection, sanitizeHomeBootstrap } from '../lib/aria/queueVisibility.js';
 
 const read=path=>fs.readFileSync(path,'utf8');
 const attendance=read('components/AttendanceModal.js');
@@ -310,6 +310,23 @@ assert.equal(isRetiredWelcomeProjection({payload:{action_metadata:{first_visit_r
   'nested first-visit-required payload markers must be suppressed');
 assert.equal(isRetiredWelcomeProjection({task_kind:'follow_up',metadata:{kind:'manual_care_responsibility'}}),false,
   'ordinary manual care responsibilities must remain visible');
+const legacyHomeCard={id:'legacy-first-visit',task_kind:'follow_up',metadata:{first_session:true}};
+const ordinaryCareCard={id:'ordinary-care',task_kind:'action',metadata:{kind:'manual_care_responsibility'}};
+const sanitizedHome=sanitizeHomeBootstrap({
+  queue:{todayCount:2,items:[legacyHomeCard,ordinaryCareCard]},
+  briefing:{items:[legacyHomeCard,ordinaryCareCard]},
+  categories:{follow_up:[legacyHomeCard],care:[ordinaryCareCard]}
+});
+assert.deepEqual(sanitizedHome.queue.items,[ordinaryCareCard],
+  'the cache sanitizer must remove stale first-visit queue cards before they render');
+assert.equal(sanitizedHome.queue.todayCount,1,
+  'the Home queue count must be corrected when a stale cached card is removed');
+assert.deepEqual(sanitizedHome.briefing.items,[ordinaryCareCard],
+  'the same sanitizer must remove stale first-visit cards from the briefing surface');
+assert.deepEqual(sanitizedHome.categories.follow_up,[],
+  'category projections must not reintroduce a retired first-timer card');
+assert.deepEqual(sanitizedHome.categories.care,[ordinaryCareCard],
+  'ordinary care responsibilities must survive Home payload sanitization');
 assert.ok(isRetiredWelcomeProjection({metadata:{kind:'new_person_welcome'}})&&
   isRetiredWelcomeProjection({metadata:{kind:'first_session_check_in'}})&&
   isRetiredWelcomeProjection({task_kind:'follow_up',metadata:{first_visit_required:true}})&&

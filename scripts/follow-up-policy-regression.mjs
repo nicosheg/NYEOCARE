@@ -119,7 +119,9 @@ assert.ok(profile.includes('Follow-up policy') &&
   profile.includes('workerDailyCapacity'),
   'organization admins retain care policy controls, while the attendance-specific care switch stays out of the interface');
 
-assert.ok(queue.includes("NOT IN('scan_review_required','new_person_welcome','first_session_check_in')"),
+assert.ok(queue.includes("NOT IN('scan_review_required','new_person_welcome','first_session_check_in','care_first_check_in')")&&
+  queue.includes("action_metadata->>'first_session'")&&
+  queue.includes("action_metadata->>'first_visit_required'"),
   'historical first-session actions must not be regenerated or surfaced as a competing new first-timer workflow');
 assert.ok(queue.includes("isRequiredFirstVisit(item)") &&
   queue.includes("mustBeVisibleToday") &&

@@ -1,5 +1,5 @@
 // pages/index.js
-import{useEffect,useRef,useState}from'react';import{useRouter}from'next/router';import dynamic from'next/dynamic';import{getClientSession,refreshClientSession}from'../lib/clientSession';import{getCached,setCached,clearCached,publishDataChange,subscribeDataChange}from'../lib/appData';import{isRetiredWelcomeProjection}from'../lib/aria/queueVisibility';import{useOnboarding}from'../components/OnboardingProvider';import Layout from'../components/Layout';import FirstExperience from'../components/FirstExperience';import ClientErrorBoundary from'../components/ClientErrorBoundary';import AriaProcessingStatus from'../components/AriaProcessingStatus';import ModalPortal from'../components/ModalPortal';import WorkToday from'../components/WorkToday';import OperatorExperiencePulse from'../components/OperatorExperiencePulse';import CareLeadershipPanel from'../components/CareLeadershipPanel';const AttendanceModal=dynamic(()=>import('../components/AttendanceModal'),{ssr:false});const ScanModal=dynamic(()=>import('../components/ScanModal'),{ssr:false});const ReviewCenterTab=dynamic(()=>import('../components/ReviewCenterTab'),{ssr:false});
+import{useEffect,useRef,useState}from'react';import{useRouter}from'next/router';import dynamic from'next/dynamic';import{getClientSession,refreshClientSession}from'../lib/clientSession';import{getCached,setCached,clearCached,publishDataChange,subscribeDataChange}from'../lib/appData';import{isRetiredWelcomeProjection,sanitizeHomeBootstrap}from'../lib/aria/queueVisibility';import{useOnboarding}from'../components/OnboardingProvider';import Layout from'../components/Layout';import FirstExperience from'../components/FirstExperience';import ClientErrorBoundary from'../components/ClientErrorBoundary';import AriaProcessingStatus from'../components/AriaProcessingStatus';import ModalPortal from'../components/ModalPortal';import WorkToday from'../components/WorkToday';import OperatorExperiencePulse from'../components/OperatorExperiencePulse';import CareLeadershipPanel from'../components/CareLeadershipPanel';const AttendanceModal=dynamic(()=>import('../components/AttendanceModal'),{ssr:false});const ScanModal=dynamic(()=>import('../components/ScanModal'),{ssr:false});const ReviewCenterTab=dynamic(()=>import('../components/ReviewCenterTab'),{ssr:false});
 async function reportAttendanceOpenRequested(){
  try{
   const auth=await getClientSession().catch(()=>null);
@@ -22,10 +22,12 @@ const load=async({background=false,force=false}={})=>{
   try{
    let session=await getClientSession();
    if(!session){await router.replace('/login');return}
-   const legacyCacheKeys=['home:bootstrap:'+session.user.id,'home:bootstrap:v2:'+session.user.id];
+   const legacyCacheKeys=['home:bootstrap:'+session.user.id,'home:bootstrap:v2:'+session.user.id,'home:bootstrap:v3:'+session.user.id];
    legacyCacheKeys.forEach(clearCached);
-   const cacheKey='home:bootstrap:v3:'+session.user.id;
-   const cached=getCached(cacheKey);
+   const cacheKey='home:bootstrap:v4:'+session.user.id;
+   const cachedRaw=getCached(cacheKey);
+   const cached=sanitizeHomeBootstrap(cachedRaw);
+   if(cached)setCached(cacheKey,cached);
    if(cached){
     setData(cached);setReviewCount(Number(cached.reviewCount||cached.director?.pending_scan_reviews)||0);
     const d=cached.attendance||{};setLive(d.active===true&&d.status==='active');
@@ -45,7 +47,7 @@ const load=async({background=false,force=false}={})=>{
     response=await fetch('/api/home/bootstrap',{headers:h,cache:'no-store'});
    }
    if(!response.ok)throw new Error('Unable to load ARIA Today.');
-   const next=await response.json();
+   const next=sanitizeHomeBootstrap(await response.json());
    if(!activeRef.current)return;
    lastLoadAt.current=Date.now();retryAttemptRef.current=0;if(retryRef.current){clearTimeout(retryRef.current);retryRef.current=null}setCached(cacheKey,next);setData(next);
    const d=next.attendance||{};

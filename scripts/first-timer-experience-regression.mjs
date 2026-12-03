@@ -14,6 +14,7 @@ const service=read('lib/aria/firstTimerService.js');
 const interpreter=read('lib/aria/firstTimerInterpreter.js');
 const evidenceInterpreter=read('lib/aria/firstTimerEvidence.js');
 const queue=read('components/FirstTimerAttentionQueue.js');
+const person=read('pages/person/[id].js');
 const home=read('components/WorkToday.js');
 const homePage=read('pages/index.js');
 const homeBootstrap=read('pages/api/home/bootstrap.js');

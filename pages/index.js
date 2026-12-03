@@ -14,6 +14,28 @@ async function reportAttendanceOpenRequested(){
   return response.ok;
  }catch(error){console.warn('[ATTENDANCE_UI] Could not report the Attendance open attempt:',error?.message||error);return false}
 }
+const sanitizeHomeBootstrap=value=>{
+ if(!value||typeof value!=='object')return value;
+ const filterItems=items=>Array.isArray(items)?items.filter(item=>!isRetiredWelcomeProjection(item)):items;
+ const rawQueueItems=Array.isArray(value.queue?.items)?value.queue.items:[];
+ const queueItems=filterItems(rawQueueItems);
+ const removedQueueItems=rawQueueItems.length-queueItems.length;
+ const rawBriefingItems=Array.isArray(value.briefing?.items)?value.briefing.items:[];
+ const briefingItems=filterItems(rawBriefingItems);
+ const categories=value.categories&&typeof value.categories==='object'
+  ?Object.fromEntries(Object.entries(value.categories).map(([key,items])=>[key,filterItems(items)]))
+  :value.categories;
+ return{
+  ...value,
+  queue:value.queue?{
+   ...value.queue,
+   ...(Array.isArray(value.queue.items)?{items:queueItems}:{}),
+   ...(removedQueueItems?{todayCount:Math.max(0,(Number(value.queue.todayCount)||rawQueueItems.length)-removedQueueItems)}:{})
+  }:value.queue,
+  briefing:value.briefing?{...value.briefing,...(Array.isArray(value.briefing.items)?{items:briefingItems}:{})}:value.briefing,
+  categories
+ };
+};
 const greeting=()=>{const h=new Date().getHours();return h>=5&&h<12?'Good morning.':h>=12&&h<17?'Good afternoon.':h>=17&&h<21?'Good evening.':'Good night.'};
 export default function ARIAHome(){const router=useRouter(),onboarding=useOnboarding();const[data,setData]=useState(null),[loading,setLoading]=useState(true),[briefOpen,setBriefOpen]=useState(false),[briefTab,setBriefTab]=useState('work'),[briefIntro,setBriefIntro]=useState(false),[scan,setScan]=useState(false),[attendance,setAttendance]=useState(false),[review,setReview]=useState(false),[live,setLive]=useState(false),[reviewCount,setReviewCount]=useState(0),[timeGreeting,setTimeGreeting]=useState(greeting()),[selected,setSelected]=useState(null),[ariaAttendance,setAriaAttendance]=useState(null);const openAttendance=()=>{setAttendance(true);void reportAttendanceOpenRequested()};const lastLoadAt=useRef(0),retryRef=useRef(null),retryAttemptRef=useRef(0),forceRefreshRef=useRef(false),ariaProcessingSeenRef=useRef(false);
 const load=async({background=false,force=false}={})=>{
@@ -22,10 +44,12 @@ const load=async({background=false,force=false}={})=>{
   try{
    let session=await getClientSession();
    if(!session){await router.replace('/login');return}
-   const legacyCacheKeys=['home:bootstrap:'+session.user.id,'home:bootstrap:v2:'+session.user.id];
+   const legacyCacheKeys=['home:bootstrap:'+session.user.id,'home:bootstrap:v2:'+session.user.id,'home:bootstrap:v3:'+session.user.id];
    legacyCacheKeys.forEach(clearCached);
-   const cacheKey='home:bootstrap:v3:'+session.user.id;
-   const cached=getCached(cacheKey);
+   const cacheKey='home:bootstrap:v4:'+session.user.id;
+   const cachedRaw=getCached(cacheKey);
+   const cached=sanitizeHomeBootstrap(cachedRaw);
+   if(cached)setCached(cacheKey,cached);
    if(cached){
     setData(cached);setReviewCount(Number(cached.reviewCount||cached.director?.pending_scan_reviews)||0);
     const d=cached.attendance||{};setLive(d.active===true&&d.status==='active');
@@ -45,7 +69,7 @@ const load=async({background=false,force=false}={})=>{
     response=await fetch('/api/home/bootstrap',{headers:h,cache:'no-store'});
    }
    if(!response.ok)throw new Error('Unable to load ARIA Today.');
-   const next=await response.json();
+   const next=sanitizeHomeBootstrap(await response.json());
    if(!activeRef.current)return;
    lastLoadAt.current=Date.now();retryAttemptRef.current=0;if(retryRef.current){clearTimeout(retryRef.current);retryRef.current=null}setCached(cacheKey,next);setData(next);
    const d=next.attendance||{};

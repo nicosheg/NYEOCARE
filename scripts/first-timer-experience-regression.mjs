@@ -405,7 +405,7 @@ assert.ok(service.includes("SELECT e.id,e.person_id,e.occurred_at,e.created_at,e
 assert.ok(queue.includes('function FirstTimerNotificationStack')&&
   queue.includes('items.slice(0,3)')&&queue.includes('ftStackLayer-')&&
   queue.includes('Swipe up · View all')&&queue.includes('ftExpandedNotification')&&
-  queue.includes('event.deltaY < -6')&&queue.includes('touchStartY.current-endY>26')&&queue.includes('didSwipeRef.current=true')&&queue.includes('if(didSwipeRef.current)'),
+  queue.includes('event.deltaY < -6')&&queue.includes('touchStartY.current-endY>26')&&queue.includes('didSwipeRef.current = true')&&queue.includes('if (didSwipeRef.current)'),
   'first-timer notifications must use a three-card progressive stack that expands by swipe, scroll or an explicit control');
 assert.ok(queue.includes("pathname:'/person/[id]'")&&
   queue.includes("first_timer:String(item.id)")&&

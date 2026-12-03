@@ -1,5 +1,6 @@
 // components/FirstTimerAttentionQueue.js
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/router';
 import { getClientSession } from '../lib/clientSession';
 import ModalPortal from './ModalPortal';
 
@@ -19,7 +20,70 @@ const PREFERENCES = [
 const statusLabel = status => status==='in_progress'?'In progress':status==='completed'?'Completed':status==='dismissed'?'Dismissed':'Waiting';
 const makeRequestId = () => globalThis.crypto?.randomUUID?.() || 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)});
 
-export default function FirstTimerAttentionQueue({compact=false}) {
+
+const stepStateLabel = step => step?.status === 'completed' ? 'Done' : step?.status === 'dismissed' ? 'Dismissed' : 'Waiting';
+function safeInternalPath(value) {
+  const path = String(value || '/');
+  return path.startsWith('/') && !path.startsWith('//') && !/[\r\n]/.test(path) ? path : '/';
+}
+function FirstTimerNotificationStack({items,onOpen,expanded,onToggle,variant='inline',canToggle=true}) {
+  const touchStartY = useRef(null);
+  const didSwipeRef = useRef(false);
+  const onTouchStart = event => {
+    touchStartY.current = event.touches?.[0]?.clientY ?? null;
+    didSwipeRef.current = false;
+  };
+  const onTouchEnd = event => {
+    const endY = event.changedTouches?.[0]?.clientY;
+    const didSwipe = Number.isFinite(touchStartY.current) &&
+      Number.isFinite(endY) && !expanded && touchStartY.current-endY>26;
+    if (didSwipe) {
+      didSwipeRef.current = true;
+      onToggle();
+    }
+    touchStartY.current = null;
+  };
+  const openItem = item => {
+    if (didSwipeRef.current) {
+      didSwipeRef.current = false;
+      return;
+    }
+    onOpen(item);
+  };
+  const onWheel = event => { if (!expanded && event.deltaY < -6) onToggle(); };
+  if (!items?.length) return null;
+  const preview=items.slice(0,3), additional=Math.max(0,items.length-preview.length), headline=items[0];
+  return <div className={'ftStackSurface ftStackSurface-'+variant} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} onWheel={onWheel}>
+    {!expanded ? <>
+      <div className="ftStackDeck" aria-label={items.length+' first-timer notifications'}>
+        {preview.slice(1).reverse().map((item,index)=>{
+          const layer=preview.length-1-index;
+          return <div key={item.id} className={'ftStackLayer ftStackLayer-'+layer} aria-hidden="true"/>;
+        })}
+        <button type="button" className="ftStackFront" onClick={()=>openItem(headline)} aria-label={'Open first-timer care for '+headline.person_name}>
+          <span className="ftStackIcon" aria-hidden="true">✦</span>
+          <span className="ftStackFrontCopy"><span>FIRST-TIMER · SHARED CARE</span><strong>{headline.person_name}</strong><small>Step 1 {stepStateLabel(headline.step1)} · Step 2 {stepStateLabel(headline.step2)}</small></span>
+          <span className="ftStackFrontArrow" aria-hidden="true">↗</span>
+        </button>
+        {additional>0&&<span className="ftStackMore">+{additional} more</span>}
+      </div>
+      <div className="ftStackHint"><span>{items.length} {items.length===1?'visitor':'visitors'} {items.length===1?'needs':'need'} attention</span>
+        {canToggle&&items.length>1&&<button type="button" onClick={onToggle} aria-expanded="false">Swipe up · View all</button>}
+      </div>
+    </> : <>
+      <div className="ftExpandedList" aria-label="All first-timer notifications">
+        {items.map(item=><button type="button" className="ftExpandedNotification" key={item.id} onClick={()=>openItem(item)} aria-label={'Open person journey for '+item.person_name}>
+          <span className="ftExpandedCopy"><span className="ftExpandedEyebrow">FIRST-TIMER · {item.session_name||'Service'}</span><strong>{item.person_name}</strong><small>Step 1 {stepStateLabel(item.step1)} · Step 2 {stepStateLabel(item.step2)}</small></span>
+          <span className={'ftExpandedStatus ftExpandedStatus-'+item.status}>{item.status==='in_progress'?'In progress':item.status==='completed'?'Completed':item.status==='dismissed'?'Dismissed':'Waiting'}<b aria-hidden="true">↗</b></span>
+        </button>)}
+      </div>
+      {canToggle&&<button type="button" className="ftStackCollapse" onClick={onToggle} aria-expanded="true">Show less</button>}
+    </>}
+  </div>;
+}
+
+export default function FirstTimerAttentionQueue({compact=false,focusJourneyId=null,focusPersonId=null,detailOnly=false,backTo='/'}) {
+  const router=useRouter();
   const [items,setItems]=useState([]);
   const [operator,setOperator]=useState(null);
   const [selected,setSelected]=useState(null);
@@ -32,6 +96,8 @@ export default function FirstTimerAttentionQueue({compact=false}) {
   const [notice,setNotice]=useState('');
   const [showHistory,setShowHistory]=useState(false);
   const [expanded,setExpanded]=useState(false);
+  const [toastExpanded,setToastExpanded]=useState(false);
+  const focusedJourneyRef=useRef('');
   const pendingRequestIds=useRef({});
   const requestSequence=useRef(0);
 
@@ -41,7 +107,7 @@ export default function FirstTimerAttentionQueue({compact=false}) {
     try{
       const auth=await getClientSession();
       if(!auth?.access_token)throw new Error('Sign in again to view first-timer attention.');
-      const response=await fetch('/api/aria/first-timer'+(showHistory?'?status=all':''),{
+      const response=await fetch('/api/aria/first-timer'+((showHistory||focusJourneyId)?'?status=all':''),{
         headers:{Authorization:'Bearer '+auth.access_token},
         cache:'no-store'
       });
@@ -53,9 +119,20 @@ export default function FirstTimerAttentionQueue({compact=false}) {
       setSelected(current=>current?next.find(item=>String(item.id)===String(current.id))||null:null);
     }catch(e){if(sequence!==requestSequence.current)return;if(!silent)setError(e.message||'First-timer attention could not be loaded.')}
     finally{if(sequence===requestSequence.current&&!silent)setLoading(false)}
-  },[showHistory]);
+  },[showHistory,focusJourneyId]);
 
   useEffect(()=>{load();const timer=setInterval(()=>load(true),15000);return()=>clearInterval(timer)},[load]);
+  useEffect(()=>{
+    if(!focusJourneyId||!items.length)return;
+    const target=items.find(item=>String(item.id)===String(focusJourneyId)&&(!focusPersonId||String(item.person_id)===String(focusPersonId)));
+    if(!target)return;
+    if(focusedJourneyRef.current!==String(target.id)){
+      focusedJourneyRef.current=String(target.id);
+      setSelected(target);setIntent(target.step1?.visit_intention||'');setNote(target.note||'');
+      setPreference(target.step2?.contact_preference||'');setNotice('');setError('');
+    }else setSelected(current=>current?target:current);
+  },[focusJourneyId,focusPersonId,items]);
+
 
   // Keep a claim alive only while its owner is actively viewing this visitor.
   // Hidden tabs stop renewing, so abandoned work becomes available after the 3-minute lease.
@@ -102,14 +179,11 @@ export default function FirstTimerAttentionQueue({compact=false}) {
     return body;
   };
 
-  const openItem=async(item)=>{
-    setSelected(item);
-    setIntent(item.step1?.visit_intention||'');
-    setNote(item.note||'');
-    setPreference(item.step2?.contact_preference||'');
-    setNotice('');setError('');
-    // Opening a visitor is read-only. Operators claim only the individual step they intend to handle.
-    await load(true);
+  const openItem=item=>{
+    if(!item?.person_id){setError('This visitor does not have a valid person journey to open.');return;}
+    const from=typeof router.asPath==='string'?router.asPath:'/';
+    void router.push({pathname:'/person/[id]',query:{id:String(item.person_id),first_timer:String(item.id),from}})
+      .catch(error=>setError(error?.message||'The person journey could not be opened.'));
   };
 
   const releaseClaims=async(item)=>{
@@ -127,8 +201,9 @@ export default function FirstTimerAttentionQueue({compact=false}) {
 
   const closeItem=()=>{
     const current=selected;
-    setSelected(null);setNotice('');setError('');
     if(current)void releaseClaims(current);
+    if(detailOnly){void router.push(safeInternalPath(backTo));return;}
+    setSelected(null);setNotice('');setError('');
   };
 
   const ownsStepClaim=step=>{
@@ -202,65 +277,32 @@ export default function FirstTimerAttentionQueue({compact=false}) {
     }finally{setBusy('')}
   };
 
-  if(items.length===0&&!loading&&!error&&!showHistory&&!selected)return null;
+  if(!detailOnly&&items.length===0&&!loading&&!error&&!showHistory)return null;
   const activeItems=items.filter(item=>item.status==='waiting'||item.status==='in_progress');
-  const visibleItems=expanded||showHistory?items:activeItems.slice(0,3);
+  const sectionItems=showHistory?items:activeItems;
   const openCount=activeItems.filter(item=>item.status==='waiting').length;
   const inProgressCount=activeItems.filter(item=>item.status==='in_progress').length;
 
-  return <section className={compact?'firstTimerQueue firstTimerQueueCompact':'firstTimerQueue'} aria-label="First-timer attention">
-    {!selected&&activeItems.length>0&&<ModalPortal><aside className="ftArrivalToast" role="region" aria-label="First-timer care awaiting resolution">
-      <div className="ftArrivalHeading">
-        <div className="ftArrivalIcon" aria-hidden="true">✦</div>
-        <div className="ftArrivalCopy">
-          <span>ARIA · SHARED ATTENTION</span>
-          <strong>{activeItems.length} first-time {activeItems.length===1?'visitor needs':'visitors need'} a welcome</strong>
-          <p>This stays here until both welcome steps are completed or explicitly dismissed.</p>
-        </div>
-      </div>
-      <div className="ftArrivalList">
-        {activeItems.slice(0,4).map(item=><div className="ftArrivalItem" key={item.id}>
-          <div className="ftArrivalPerson">
-            <strong>{item.person_name}</strong>
-            <small>{item.step1?.status==='completed'||item.step1?.status==='dismissed'?'Step 1 resolved':'Step 1 waiting'} · {item.step2?.status==='completed'||item.step2?.status==='dismissed'?'Step 2 resolved':'Step 2 waiting'}</small>
-          </div>
-          <button type="button" onClick={()=>openItem(item)}>{item.status==='in_progress'?'Continue':'Open welcome'}</button>
-        </div>)}
-      </div>
-      {activeItems.length>4&&<small className="ftArrivalMore">And {activeItems.length-4} more still need attention below.</small>}
-    </aside></ModalPortal>}
-    <header className="ftHeader">
-      <div className="ftHeading">
-        <span className="ftEyebrow">ARIA · SHARED ATTENTION</span>
-        <h3>First-timer care</h3>
-        <p>{activeItems.length?openCount+' waiting · '+inProgressCount+' in progress':'No first-timer interactions waiting.'}</p>
-      </div>
-      <button type="button" className="ftHistory" onClick={()=>setShowHistory(value=>!value)}>{showHistory?'Open queue':'History'}</button>
-    </header>
-
-    {error&&!selected&&<div className="ftError" role="alert">{error}<button type="button" onClick={()=>load()}>Retry</button></div>}
-    {!error&&loading&&items.length===0&&<div className="ftLoading">Checking for first-time visitors…</div>}
-    {!loading&&!error&&visibleItems.length===0&&<div className="ftEmpty">{showHistory?'No first-timer history yet.':'New first-timer interactions will appear here after attendance is saved.'}</div>}
-
-    {visibleItems.length>0&&<div className="ftList">
-      {visibleItems.map(item=><article className="ftCard" key={item.id}>
-        <div className="ftCardMain">
-          <div className="ftCardTop"><strong>{item.person_name}</strong><span className={'ftStatus ftStatus-'+item.status}>{statusLabel(item.status)}</span></div>
-          <p>First visit recorded · {item.session_name}</p>
-          <small>{item.suggested_operator_name?'Suggested attention: '+item.suggested_operator_name+' · ':'Shared with authorised operators · '}{item.step1?.status==='completed'?'Step 1 saved':item.step1?.status==='dismissed'?'Step 1 dismissed':'Step 1 waiting'} · {item.step2?.status==='completed'?'Step 2 saved':item.step2?.status==='dismissed'?'Step 2 dismissed':'Step 2 waiting'}</small>
-        </div>
-        <button type="button" className="ftOpen" onClick={()=>openItem(item)}>{item.status==='completed'||item.status==='dismissed'?'View history':item.status==='in_progress'?'Continue':'Open welcome'}</button>
-      </article>)}
-    </div>}
-
-    {!showHistory&&activeItems.length>3&&<button className="ftShowMore" type="button" onClick={()=>setExpanded(value=>!value)}>{expanded?'Show fewer':'See all '+activeItems.length+' visitors'}</button>}
-    {showHistory&&items.length>0&&<small className="ftHistoryHint">Completed and dismissed interactions remain distinguishable in this history.</small>}
-
-    {selected&&<ModalPortal><div className="ftOverlay" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)closeItem()}}>
-      <section className="ftModal" role="dialog" aria-modal="true" aria-labelledby="ftTitle">
-        <header className="ftModalHeader">
+  return <section className={detailOnly?'firstTimerQueue ftDetailOnly':compact?'firstTimerQueue firstTimerQueueCompact':'firstTimerQueue'} aria-label="First-timer attention">
+    {!detailOnly&&<>
+      {compact&&!selected&&activeItems.length>0&&<ModalPortal><aside className={'ftArrivalToast '+(toastExpanded?'ftArrivalToastExpanded':'')} role="region" aria-label="First-timer notifications" aria-live="polite">
+        <div className="ftArrivalToastHeader"><div><span>ARIA · SHARED ATTENTION</span><strong>{activeItems.length} {activeItems.length===1?'visitor needs':'visitors need'} attention</strong></div><span className="ftArrivalLive">LIVE</span></div>
+        <FirstTimerNotificationStack items={activeItems} expanded={toastExpanded} onToggle={()=>setToastExpanded(value=>!value)} onOpen={openItem} variant="toast"/>
+      </aside></ModalPortal>}
+      <header className="ftHeader">
+        <div className="ftHeading"><span className="ftEyebrow">ARIA · SHARED ATTENTION</span><h3>First-timer care</h3><p>{activeItems.length?openCount+' waiting · '+inProgressCount+' in progress':'No first-timer interactions waiting.'}</p></div>
+        <button type="button" className="ftHistory" onClick={()=>{setShowHistory(value=>!value);setExpanded(false)}}>{showHistory?'Open queue':'History'}</button>
+      </header>
+      {error&&!selected&&<div className="ftError" role="alert">{error}<button type="button" onClick={()=>load()}>Retry</button></div>}
+      {!error&&loading&&items.length===0&&<div className="ftLoading">Checking for first-time visitors…</div>}
+      {!loading&&!error&&sectionItems.length===0&&<div className="ftEmpty">{showHistory?'No first-timer history yet.':'New first-timer interactions will appear here after attendance is saved.'}</div>}
+      {sectionItems.length>0&&<FirstTimerNotificationStack items={sectionItems} expanded={showHistory||expanded} onToggle={()=>setExpanded(value=>!value)} onOpen={openItem} variant="inline" canToggle={!showHistory}/>}
+      {showHistory&&items.length>0&&<small className="ftHistoryHint">Completed and dismissed interactions remain distinguishable in this history.</small>}
+    </>}
+    {detailOnly&&selected&&<section className="ftDetailPage"><div className="ftDetailPanel">
+      <div className="ftDetailBar"><span>PERSON JOURNEY · FIRST-TIMER CARE</span><button type="button" onClick={closeItem}>← Back to ARIA Today</button></div>
+              <header className="ftModalHeader">
           <div><span className="ftEyebrow">ARIA · FIRST-TIMER CARE</span><h2 id="ftTitle">First recorded visit for {selected.person_name}</h2><p>Let's help make this visit meaningful. This is the first recorded attendance in NYEOCARE, not proof of their first-ever visit.</p></div>
-          <button type="button" className="ftClose" onClick={closeItem} aria-label="Close welcome guidance">×</button>
         </header>
 
         {(notice||error)&&<div className={error?'ftError':'ftNotice'} role="status">{error||notice}</div>}
@@ -304,43 +346,40 @@ export default function FirstTimerAttentionQueue({compact=false}) {
           </section>
         </div>
 
-        <footer className="ftModalFooter">
-          <span>Both steps save independently. No follow-up is created or sent automatically.</span>
-          <button type="button" className="ftDone" onClick={closeItem}>Close conversation</button>
-        </footer>
-      </section>
-    </div></ModalPortal>}
 
+      <footer className="ftModalFooter"><span>Both steps save independently. No follow-up is created or sent automatically.</span></footer>
+    </div></section>}
+    {detailOnly&&!selected&&<div className="ftDetailUnavailable" role={error?'alert':'status'}>
+      {loading?'Loading this visitor journey…':error||'This first-timer journey is no longer available to your account.'}
+      {!loading&&<button type="button" onClick={closeItem}>Back to ARIA Today</button>}
+    </div>}
     <style jsx>{`
-      .ftArrivalToast{position:fixed;z-index:13050;top:max(12px,env(safe-area-inset-top));right:14px;box-sizing:border-box;width:min(430px,calc(100vw - 28px));max-height:min(68vh,520px);overflow:auto;padding:14px;border:1px solid rgba(214,184,106,.42);border-radius:18px;background:linear-gradient(145deg,#172541,#0d172b 78%);color:#f4f2ec;box-shadow:0 20px 65px rgba(0,0,0,.44);animation:ftArrivalIn .22s ease-out}
-      @keyframes ftArrivalIn{from{opacity:0;transform:translateY(-8px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
-      .ftArrivalHeading{display:flex;align-items:flex-start;gap:10px}.ftArrivalIcon{flex:0 0 32px;width:32px;height:32px;display:grid;place-items:center;border:1px solid rgba(214,184,106,.28);border-radius:11px;background:rgba(214,184,106,.10);color:#efdfb7;font-size:18px}
-      .ftArrivalCopy{min-width:0;display:grid;gap:4px}.ftArrivalCopy>span{color:#d6b86a;font-size:8px;letter-spacing:.16em;font-weight:800}.ftArrivalCopy strong{font-size:12px;line-height:1.35;font-weight:750}.ftArrivalCopy p{margin:0;color:rgba(255,255,255,.68);font-size:10px;line-height:1.45}
-      .ftArrivalList{display:grid;gap:7px;margin-top:12px}.ftArrivalItem{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid rgba(255,255,255,.10)}.ftArrivalPerson{display:grid;gap:3px;min-width:0}.ftArrivalPerson strong{font-size:11px;overflow-wrap:anywhere}.ftArrivalPerson small,.ftArrivalMore{font-size:9px;color:rgba(255,255,255,.58)}.ftArrivalItem button{flex:0 0 auto;min-height:34px;padding:0 11px;border:1px solid rgba(214,184,106,.38);border-radius:9px;background:rgba(214,184,106,.14);color:#f1e2bf;font-size:10px;font-weight:750;cursor:pointer}.ftArrivalItem button:focus-visible{outline:2px solid rgba(214,184,106,.72);outline-offset:2px}.ftArrivalMore{display:block;margin-top:8px}
-      @media(max-width:600px){.ftArrivalToast{left:10px;right:10px;top:max(10px,env(safe-area-inset-top));width:auto;max-height:55vh;padding:12px}.ftArrivalIcon{flex-basis:29px;width:29px;height:29px}.ftArrivalItem{align-items:flex-start}}
-      @media(prefers-reduced-motion:reduce){.ftArrivalToast{animation:none}}
-      .firstTimerQueue{width:100%;margin:0 0 9px;padding:10px 11px;border:1px solid rgba(214,184,106,.18);border-radius:16px;background:linear-gradient(145deg,rgba(214,184,106,.055),rgba(255,255,255,.012));box-sizing:border-box}
-      .firstTimerQueueCompact{margin:0 0 8px;padding:9px}
-      .ftHeader{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px}
-      .ftHeading{min-width:0}.ftEyebrow{display:block;color:var(--ny-gold,#d6b86a);font-size:8px;letter-spacing:.17em;font-weight:750}
-      .ftHeading h3{margin:3px 0 2px;color:var(--ny-text,#f4f2ec);font-size:14px;font-weight:650}
-      .ftHeading p{margin:0;color:var(--ny-text-muted,rgba(255,255,255,.58));font-size:10px}
-      .ftHistory,.ftShowMore{min-height:36px;padding:0 10px;border:1px solid rgba(214,184,106,.2);border-radius:9px;background:rgba(214,184,106,.05);color:var(--ny-gold-soft,#efdfb7);font-size:10px;font-weight:650;cursor:pointer}
-      .ftList{display:grid;gap:6px}.ftCard{display:flex;align-items:center;justify-content:space-between;gap:9px;min-width:0;padding:8px 9px;border:1px solid rgba(255,255,255,.07);border-radius:12px;background:rgba(0,0,0,.12)}
-      .ftCardMain{min-width:0;flex:1}.ftCardTop{display:flex;align-items:center;gap:7px;min-width:0}.ftCardTop strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ny-text,#f4f2ec);font-size:11px;font-weight:650}
-      .ftStatus{flex-shrink:0;padding:2px 6px;border-radius:99px;background:rgba(255,255,255,.06);color:rgba(255,255,255,.58);font-size:8px;font-style:normal}
-      .ftStatus-in_progress{color:#e9d49a;background:rgba(214,184,106,.10)}.ftStatus-completed{color:#8fcea9}.ftStatus-dismissed{color:rgba(255,255,255,.48)}
-      .ftCard p{margin:3px 0;color:var(--ny-text-muted,rgba(255,255,255,.58));font-size:9px}.ftCard small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:rgba(255,255,255,.42);font-size:8px}
-      .ftOpen{flex-shrink:0;min-height:36px;padding:0 10px;border:1px solid rgba(214,184,106,.25);border-radius:9px;background:rgba(214,184,106,.08);color:var(--ny-gold-soft,#efdfb7);font-size:9px;font-weight:650;cursor:pointer}
-      .ftShowMore{width:100%;margin-top:6px}.ftHistoryHint{display:block;margin-top:6px;color:rgba(255,255,255,.43);font-size:9px}
-      .ftLoading,.ftEmpty{padding:11px 6px;color:var(--ny-text-muted,rgba(255,255,255,.58));font-size:10px;line-height:1.4}.ftError,.ftNotice{padding:8px 10px;margin:7px 0;border-radius:9px;font-size:10px;line-height:1.4}
-      .ftError{border:1px solid rgba(238,133,133,.3);background:rgba(238,133,133,.07);color:#ffc1c1}.ftError button{margin-left:8px;background:none;border:0;color:inherit;text-decoration:underline}
-      .ftNotice{border:1px solid rgba(125,191,155,.25);background:rgba(125,191,155,.06);color:#a9dfbe}
-      .ftOverlay{position:fixed;inset:0;z-index:12000;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(1,5,13,.78);backdrop-filter:blur(10px)}
-       .ftModal{box-sizing:border-box;width:min(760px,100%);max-height:94vh;max-height:94dvh;overflow:auto;padding:17px;border:1px solid rgba(214,184,106,.23);border-radius:19px;background:#0d172b;color:var(--ny-text,#f4f2ec);box-shadow:0 24px 80px rgba(0,0,0,.45)}
-      .ftModalHeader{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid rgba(255,255,255,.08)}
-      .ftModalHeader h2{margin:5px 0 4px;font-size:18px;line-height:1.22;font-weight:650}.ftModalHeader p{margin:0;color:rgba(255,255,255,.58);font-size:11px;line-height:1.45}
-      .ftClose{flex-shrink:0;width:34px;height:34px;border:1px solid rgba(255,255,255,.12);border-radius:50%;background:rgba(255,255,255,.05);color:white;font-size:22px;cursor:pointer}
+      .ftArrivalToast{position:fixed;z-index:13050;right:14px;bottom:calc(88px + env(safe-area-inset-bottom));box-sizing:border-box;width:min(372px,calc(100vw - 28px));max-height:min(58vh,460px);overflow-y:auto;padding:11px 12px 10px;border:1px solid rgba(214,184,106,.34);border-radius:20px;background:linear-gradient(150deg,rgba(20,34,56,.97),rgba(8,16,31,.98));color:#f4f2ec;box-shadow:0 18px 58px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.07);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);animation:ftArrivalIn .26s cubic-bezier(.2,.8,.2,1)}
+      .ftArrivalToastExpanded{max-height:min(70vh,560px)}@keyframes ftArrivalIn{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+      .ftArrivalToastHeader{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:5px}.ftArrivalToastHeader>div{display:grid;gap:3px;min-width:0}.ftArrivalToastHeader>div>span{color:#d6b86a;font-size:7px;letter-spacing:.17em;font-weight:800}.ftArrivalToastHeader strong{font-size:11px;line-height:1.3}
+      .ftArrivalLive{flex:0 0 auto;padding:4px 7px;border:1px solid rgba(127,191,154,.2);border-radius:999px;background:rgba(127,191,154,.07);color:#a9dfbe;font-size:7px;letter-spacing:.12em;font-weight:800}
+      .ftStackSurface{width:100%;min-width:0}.ftStackDeck{position:relative;height:105px;margin:4px 0 0;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+      .ftStackLayer{position:absolute;top:19px;left:6%;width:88%;height:72px;border:1px solid rgba(214,184,106,.12);border-radius:16px;background:linear-gradient(145deg,rgba(255,255,255,.11),rgba(255,255,255,.035));box-shadow:0 7px 18px rgba(0,0,0,.16);pointer-events:none}
+      .ftStackLayer-1{top:10px;left:3%;width:94%;opacity:.74}.ftStackLayer-2{top:20px;left:6%;width:88%;opacity:.44}
+      .ftStackFront{position:absolute;z-index:3;top:0;left:0;box-sizing:border-box;width:100%;min-width:0;min-height:75px;display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid rgba(214,184,106,.38);border-radius:17px;background:linear-gradient(125deg,rgba(28,45,69,.99),rgba(12,24,43,.99));color:#f5f4ef;text-align:left;box-shadow:0 12px 28px rgba(0,0,0,.26),inset 0 1px 0 rgba(255,255,255,.08);cursor:pointer}
+      .ftStackFront:focus-visible,.ftStackHint button:focus-visible,.ftExpandedNotification:focus-visible{outline:2px solid rgba(232,212,154,.8);outline-offset:3px}
+      .ftStackIcon{flex:0 0 32px;width:32px;height:32px;display:grid;place-items:center;border:1px solid rgba(214,184,106,.26);border-radius:11px;background:rgba(214,184,106,.1);color:#f0dfaf;font-size:17px}
+      .ftStackFrontCopy{display:grid;gap:3px;flex:1;min-width:0}.ftStackFrontCopy>span{color:#d6b86a;font-size:7px;letter-spacing:.12em;font-weight:800}.ftStackFrontCopy strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:750;line-height:1.25}.ftStackFrontCopy small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:rgba(255,255,255,.58);font-size:8px;line-height:1.3}.ftStackFrontArrow{flex:0 0 auto;color:#e8d49a;font-size:16px}
+      .ftStackMore{position:absolute;z-index:4;right:9px;bottom:0;padding:4px 8px;border:1px solid rgba(214,184,106,.25);border-radius:999px;background:#172740;color:#f0dfaf;font-size:8px;font-weight:750;box-shadow:0 4px 12px rgba(0,0,0,.22)}
+      .ftStackHint{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:1px;color:rgba(255,255,255,.44);font-size:8px;line-height:1.35}.ftStackHint button,.ftStackCollapse{min-height:32px;padding:0 7px;border:0;background:transparent;color:#e6d39e;font-size:8px;font-weight:700;cursor:pointer;white-space:nowrap}
+      .ftExpandedList{display:grid;gap:6px;max-height:44vh;overflow:auto;padding:4px 1px 2px;overscroll-behavior:contain}.ftExpandedNotification{box-sizing:border-box;width:100%;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 11px;border:1px solid rgba(255,255,255,.09);border-radius:13px;background:linear-gradient(145deg,rgba(255,255,255,.065),rgba(255,255,255,.025));color:#f5f4ef;text-align:left;cursor:pointer}
+      .ftExpandedCopy{display:grid;gap:3px;min-width:0}.ftExpandedEyebrow{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#d6b86a;font-size:7px;letter-spacing:.12em;font-weight:750}.ftExpandedCopy strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:700}.ftExpandedCopy small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:rgba(255,255,255,.5);font-size:8px}
+      .ftExpandedStatus{flex:0 0 auto;display:grid;justify-items:end;gap:3px;color:#e8d49a;font-size:8px}.ftExpandedStatus b{font-size:14px;font-weight:500}.ftExpandedStatus-completed{color:#9bd5ae}.ftExpandedStatus-dismissed{color:rgba(255,255,255,.48)}
+      .ftStackCollapse{justify-self:end;min-height:34px;margin-top:4px;padding:0 10px;border:1px solid rgba(214,184,106,.2);border-radius:9px;background:rgba(214,184,106,.05)}
+      .firstTimerQueue{width:100%;margin:0 0 9px;padding:10px 11px;border:1px solid rgba(214,184,106,.18);border-radius:16px;background:linear-gradient(145deg,rgba(214,184,106,.055),rgba(255,255,255,.012));box-sizing:border-box}.firstTimerQueueCompact{margin:0 0 8px;padding:9px}
+      .ftHeader{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px}.ftHeading{min-width:0}.ftEyebrow{display:block;color:var(--ny-gold,#d6b86a);font-size:8px;letter-spacing:.17em;font-weight:750}.ftHeading h3{margin:3px 0 2px;color:var(--ny-text,#f4f2ec);font-size:14px;font-weight:650}.ftHeading p{margin:0;color:var(--ny-text-muted,rgba(255,255,255,.58));font-size:10px}
+      .ftHistory{min-height:36px;padding:0 10px;border:1px solid rgba(214,184,106,.2);border-radius:9px;background:rgba(214,184,106,.05);color:var(--ny-gold-soft,#efdfb7);font-size:10px;font-weight:650;cursor:pointer}.ftHistoryHint{display:block;margin-top:6px;color:rgba(255,255,255,.43);font-size:9px}
+      .ftLoading,.ftEmpty,.ftDetailUnavailable{padding:11px 6px;color:var(--ny-text-muted,rgba(255,255,255,.58));font-size:10px;line-height:1.4}.ftError,.ftNotice{padding:8px 10px;margin:7px 0;border-radius:9px;font-size:10px;line-height:1.4}.ftError{border:1px solid rgba(238,133,133,.3);background:rgba(238,133,133,.07);color:#ffc1c1}.ftError button{margin-left:8px;background:none;border:0;color:inherit;text-decoration:underline}.ftNotice{border:1px solid rgba(125,191,155,.25);background:rgba(125,191,155,.06);color:#a9dfbe}
+      .ftDetailOnly{border:0!important;background:transparent!important;padding:0!important;margin:14px 0!important}.ftDetailPage{width:100%;max-width:900px;margin:0 auto;color:var(--ny-text,#f4f2ec)}
+      .ftDetailPanel{box-sizing:border-box;width:100%;padding:15px;border:1px solid rgba(214,184,106,.25);border-radius:19px;background:linear-gradient(150deg,#14233a,#0b1528 78%);box-shadow:0 16px 42px rgba(0,0,0,.18)}
+      .ftDetailBar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid rgba(255,255,255,.08)}.ftDetailBar>span{color:#d6b86a;font-size:8px;letter-spacing:.14em;font-weight:800}.ftDetailBar button{min-height:36px;padding:0 10px;border:1px solid rgba(255,255,255,.11);border-radius:10px;background:rgba(255,255,255,.045);color:rgba(255,255,255,.76);font-size:9px;font-weight:650;cursor:pointer}
+      .ftDetailUnavailable{padding:15px;border:1px solid rgba(255,255,255,.09);border-radius:16px;background:rgba(255,255,255,.025)}.ftDetailUnavailable button{display:block;min-height:36px;margin-top:10px;padding:0 10px;border:1px solid rgba(214,184,106,.25);border-radius:9px;background:rgba(214,184,106,.07);color:#efdfb7;font-size:9px;cursor:pointer}
+      .ftModalHeader{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid rgba(255,255,255,.08)}.ftModalHeader h2{margin:5px 0 4px;font-size:18px;line-height:1.22;font-weight:650}.ftModalHeader p{margin:0;color:rgba(255,255,255,.58);font-size:11px;line-height:1.45}
       .ftSteps{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.ftStep{min-width:0;padding:12px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:rgba(255,255,255,.025)}
       .ftStepHeading{display:flex;align-items:center;flex-wrap:wrap;gap:6px}.ftStepHeading>span{color:var(--ny-gold,#d6b86a);font-size:8px;letter-spacing:.13em;font-weight:800}.ftStepHeading strong{font-size:12px;font-weight:650}.ftStepHeading em{margin-left:auto;color:rgba(255,255,255,.44);font-size:8px;font-style:normal}
       .ftPrompt{margin:9px 0;color:rgba(255,255,255,.72);font-size:10px;line-height:1.45}.ftStep blockquote{margin:0 0 10px;padding:8px 9px;border-left:2px solid rgba(214,184,106,.55);background:rgba(214,184,106,.05);color:#e7d8b4;font-size:10px;line-height:1.5}
@@ -359,6 +398,15 @@ export default function FirstTimerAttentionQueue({compact=false}) {
       .ftInterpretation{display:grid;gap:4px;margin-top:9px;padding:8px;border-radius:8px;background:rgba(110,168,138,.06);color:rgba(255,255,255,.64);font-size:9px;line-height:1.4}.ftInterpretation strong{color:#a8d9bd}
       .ftModalFooter{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.08);color:rgba(255,255,255,.43);font-size:9px;line-height:1.4}.ftDone{flex-shrink:0;min-height:38px;padding:0 12px;border:1px solid rgba(255,255,255,.11);border-radius:9px;background:rgba(255,255,255,.05);color:white;font-size:10px;cursor:pointer}
       @media(max-width:600px){.ftOverlay{padding:7px} .ftModal{max-height:96vh;max-height:96dvh;padding:12px;border-radius:15px}.ftModalHeader h2{font-size:16px}.ftSteps{grid-template-columns:1fr}.ftStep{padding:10px}.ftModalFooter{align-items:flex-start;flex-direction:column}.ftDone{width:100%}}
+
+      @media(max-width:600px){
+        .ftArrivalToast{left:12px;right:12px;bottom:calc(86px + env(safe-area-inset-bottom));width:auto;padding:10px 11px}
+        .ftArrivalToastExpanded{max-height:66vh}.firstTimerQueueCompact{padding:8px}
+        .ftStackFront{min-height:70px;padding:9px}.ftStackIcon{flex-basis:29px;width:29px;height:29px}
+        .ftDetailPanel{padding:11px;border-radius:15px}.ftDetailBar{align-items:flex-start}.ftDetailBar button{white-space:nowrap}
+        .ftSteps{grid-template-columns:1fr}.ftModalFooter{align-items:flex-start;flex-direction:column}
+      }
+      @media(prefers-reduced-motion:reduce){.ftArrivalToast{animation:none}.ftStackLayer{transition:none}}
     `}</style>
   </section>;
 }

@@ -14,6 +14,7 @@ const service=read('lib/aria/firstTimerService.js');
 const interpreter=read('lib/aria/firstTimerInterpreter.js');
 const evidenceInterpreter=read('lib/aria/firstTimerEvidence.js');
 const queue=read('components/FirstTimerAttentionQueue.js');
+const person=read('pages/person/[id].js');
 const home=read('components/WorkToday.js');
 const homePage=read('pages/index.js');
 const homeBootstrap=read('pages/api/home/bootstrap.js');
@@ -278,13 +279,14 @@ assert.ok(queue.includes('ARIA · FIRST-TIMER CARE')&&queue.includes('STEP 1')&&
   queue.includes('Looking for a church to belong to')&&queue.includes('Invited by someone')&&
   queue.includes('Other / not sure')&&queue.includes('Prefer not to say')&&
   queue.includes('Anything else worth remembering?')&&queue.includes('Done — continue')&&
-  queue.includes("We haven't asked yet.")&&queue.includes('Close conversation'),
-  'the UI must implement the approved single-screen two-step conversation with optional notes and the three contact states');
-assert.ok(queue.includes('dismissed')&&queue.includes('History')&&queue.includes('See all')&&
+  queue.includes("We haven't asked yet.")&&queue.includes('Back to ARIA Today'),
+  'the Person Journey detail screen must preserve the approved two-step conversation with optional notes and the three contact states');
+assert.ok(queue.includes('dismissed')&&queue.includes('History')&&
+  queue.includes('Swipe up · View all')&&queue.includes('ftExpandedNotification')&&
   queue.includes('Both steps save independently')&&queue.includes('No follow-up is created or sent automatically'),
-  'completed and dismissed steps must remain distinct, with a compact shared multi-visitor queue');
+  'completed and dismissed steps must remain distinct, with an expandable shared multi-visitor notification stack');
 assert.ok(queue.includes("import ModalPortal from './ModalPortal'")&&queue.includes('<ModalPortal>')&&queue.includes('</ModalPortal>'),
-  'the first-timer dialog must render through the shared modal portal to avoid parent stacking-context clipping');
+  'the compact first-timer notification stack must render through the shared modal portal to avoid parent stacking-context clipping');
 assert.ok(queue.includes("selected.step1?.status==='dismissed'")&&
   queue.includes("selected.step2?.status==='dismissed'")&&
   queue.includes("selected.step2?.status==='completed'?'Update preference':'Save preference'")&&
@@ -400,14 +402,29 @@ assert.ok(queue.includes("await load(true)")&&queue.includes("anotherOperatorHas
 assert.ok(service.includes("SELECT e.id,e.person_id,e.occurred_at,e.created_at,e.metadata")&&
   service.includes("created_at: row.created_at"),
   'the shared queue must expose the journey creation timestamp separately from the earlier attendance timestamp');
-assert.ok(queue.includes("!selected&&activeItems.length>0")&&
-  queue.includes("activeItems.slice(0,4).map(item=>")&&
-  queue.includes("This stays here until both welcome steps are completed or explicitly dismissed.")&&
-  queue.includes("Step 1 resolved")&&queue.includes("Step 2 resolved")&&
-  !queue.includes("setArrivalNotice")&&!queue.includes("setTimeout("),
-  'the shared homepage attention banner must be derived from unresolved server journeys and remain until both steps are resolved');
+assert.ok(queue.includes('function FirstTimerNotificationStack')&&
+  queue.includes('items.slice(0,3)')&&queue.includes('ftStackLayer-')&&
+  queue.includes('Swipe up · View all')&&queue.includes('ftExpandedNotification')&&
+  queue.includes('event.deltaY < -6')&&queue.includes('touchStartY.current-endY>26')&&queue.includes('didSwipeRef.current = true')&&queue.includes('if (didSwipeRef.current)'),
+  'first-timer notifications must use a three-card progressive stack that expands by swipe, scroll or an explicit control');
+assert.ok(queue.includes("pathname:'/person/[id]'")&&
+  queue.includes("first_timer:String(item.id)")&&
+  queue.includes('detailOnly&&selected')&&
+  queue.includes('ftDetailPage')&&
+  queue.includes("router.push(safeInternalPath(backTo))"),
+  'tapping a notification must navigate to the real Person Journey and render the same two-step workflow inline');
+assert.ok(queue.includes("compact&&!selected&&activeItems.length>0")&&
+  queue.includes('ftArrivalToastExpanded')&&
+  queue.includes("bottom:calc(88px + env(safe-area-inset-bottom))")&&
+  queue.includes('ftStackMore'),
+  'the slim mobile notification stack must remain visible, show the hidden count and stay clear of the ARIA launcher');
 assert.ok(attendance.includes("Mark ${fullName} Present below")&&
   attendance.includes("after attendance is confirmed"),
   'adding a visitor must explicitly guide the operator to confirm attendance before ARIA starts first-timer care');
+
+assert.ok(person.includes("import FirstTimerAttentionQueue from'../../components/FirstTimerAttentionQueue'")&&
+  person.includes('detailOnly focusJourneyId={r.query.first_timer}')&&
+  person.includes("focusPersonId={String(id||'')}"),
+  'the real Person Journey screen must host the canonical inline first-timer steps for the selected person');
 
 console.log('[FIRST-TIMER] 50 language cases and end-to-end source contracts passed.');

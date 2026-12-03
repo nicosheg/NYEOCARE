@@ -330,7 +330,7 @@ assert.ok(homePage.includes("home:bootstrap:v4:")&&
   'all prior home bootstrap cache versions must be invalidated before the new cache is read');
 assert.ok(homeBootstrap.includes('isRetiredWelcomeProjection')&&
   homeBootstrap.includes('queueItems.filter(item=>!isRetiredWelcomeProjection(item))')&&
-  homeBootstrap.includes('candidateItems.filter(item=>!isRetiredWelcomeProjection(item))'),
+  homeBootstrap.includes('(dailyQueue.candidateItems||queueItems).filter(item=>!isRetiredWelcomeProjection(item))'),
   'server Home bootstrap must remove retired first-timer projections from every queue source before returning data');
 assert.ok(dailyQueue.includes("care_first_check_in")&&
   dailyQueue.includes("action_metadata->>'first_session'")&&

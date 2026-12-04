@@ -353,7 +353,7 @@ export default function FirstTimerAttentionQueue({compact=false,focusJourneyId=n
       {loading?'Loading this visitor journey…':error||'This first-timer journey is no longer available to your account.'}
       {!loading&&<button type="button" onClick={closeItem}>Back to ARIA Today</button>}
     </div>}
-    <style jsx>{`
+    <style jsx global>{`
       .ftArrivalToast{position:fixed;z-index:13050;right:14px;bottom:calc(88px + env(safe-area-inset-bottom));box-sizing:border-box;width:min(372px,calc(100vw - 28px));max-height:min(58vh,460px);overflow-y:auto;padding:11px 12px 10px;border:1px solid rgba(214,184,106,.34);border-radius:20px;background:linear-gradient(150deg,rgba(20,34,56,.97),rgba(8,16,31,.98));color:#f4f2ec;box-shadow:0 18px 58px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.07);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);animation:ftArrivalIn .26s cubic-bezier(.2,.8,.2,1)}
       .ftArrivalToastExpanded{max-height:min(70vh,560px)}@keyframes ftArrivalIn{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
       .ftArrivalToastHeader{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:5px}.ftArrivalToastHeader>div{display:grid;gap:3px;min-width:0}.ftArrivalToastHeader>div>span{color:#d6b86a;font-size:7px;letter-spacing:.17em;font-weight:800}.ftArrivalToastHeader strong{font-size:11px;line-height:1.3}
@@ -406,7 +406,44 @@ export default function FirstTimerAttentionQueue({compact=false,focusJourneyId=n
         .ftDetailPanel{padding:11px;border-radius:15px}.ftDetailBar{align-items:flex-start}.ftDetailBar button{white-space:nowrap}
         .ftSteps{grid-template-columns:1fr}.ftModalFooter{align-items:flex-start;flex-direction:column}
       }
-      @media(prefers-reduced-motion:reduce){.ftArrivalToast{animation:none}.ftStackLayer{transition:none}}
+      /* The stack is a separate React component and the compact version is rendered through a portal.
+         Keep these uniquely-prefixed selectors global so the stack never loses its surface styles. */
+      .ftArrivalToast{color-scheme:dark;isolation:isolate}
+      .ftArrivalToastHeader>div>span{font-size:8px}
+      .ftArrivalToastHeader strong{font-size:12px;letter-spacing:-.01em}
+      .ftStackDeck{height:116px;margin:8px 0 2px}
+      .ftStackLayer{height:82px;top:25px;border-radius:19px;background:linear-gradient(145deg,rgba(48,67,92,.82),rgba(17,31,51,.9));border-color:rgba(214,184,106,.2);box-shadow:0 8px 22px rgba(0,0,0,.24)}
+      .ftStackLayer-1{top:12px;left:3%;width:94%;opacity:.82}
+      .ftStackLayer-2{top:25px;left:6%;width:88%;opacity:.64}
+      .ftStackFront{position:absolute;overflow:hidden;isolation:isolate;min-height:86px;padding:13px 14px;border-radius:19px;border-color:rgba(224,198,129,.46);background:radial-gradient(130% 150% at 100% 0%,rgba(214,184,106,.2),transparent 46%),linear-gradient(135deg,#203653 0%,#14243d 55%,#0e1b30 100%);color:#f7f5ef;font-family:inherit;font-size:14px;-webkit-appearance:none;appearance:none}
+      .ftStackFront::before{content:"";position:absolute;z-index:-1;top:-52px;right:-30px;width:150px;height:150px;border-radius:50%;background:radial-gradient(circle,rgba(232,212,154,.12),transparent 68%);pointer-events:none}
+      .ftStackIcon{flex-basis:36px;width:36px;height:36px;border-radius:12px;background:linear-gradient(145deg,rgba(214,184,106,.2),rgba(214,184,106,.06));font-size:18px}
+      .ftStackFrontCopy{gap:4px}
+      .ftStackFrontCopy>span{color:#e6cb83;font-size:8px;letter-spacing:.14em}
+      .ftStackFrontCopy strong{color:#f7f5ef;font-size:15px;letter-spacing:-.015em;line-height:1.2}
+      .ftStackFrontCopy small{color:rgba(247,245,239,.68);font-size:10px;line-height:1.35}
+      .ftStackFrontArrow{color:#efdca8;font-size:18px}
+      .ftStackMore{right:10px;bottom:1px;padding:5px 9px;border-color:rgba(224,198,129,.38);background:#1b2d47;color:#f5e6bb;font-size:9px}
+      .ftStackHint{margin-top:1px;color:rgba(247,245,239,.58);font-size:10px}
+      .ftStackHint button,.ftStackCollapse{min-height:34px;padding:0 10px;border:1px solid rgba(224,198,129,.2);border-radius:999px;background:rgba(214,184,106,.07);color:#f0dfb2;font-family:inherit;font-size:10px;font-weight:700;-webkit-appearance:none;appearance:none}
+      .ftExpandedList{gap:8px;padding:5px 1px 3px}
+      .ftExpandedNotification{min-height:68px;padding:12px 13px;border-color:rgba(214,184,106,.16);border-radius:15px;background:linear-gradient(145deg,rgba(42,61,86,.92),rgba(18,32,52,.96));color:#f7f5ef;font-family:inherit;font-size:13px;-webkit-appearance:none;appearance:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.035)}
+      .ftExpandedEyebrow{color:#e6cb83;font-size:8px;letter-spacing:.13em}
+      .ftExpandedCopy strong{color:#f7f5ef;font-size:13px;line-height:1.25}
+      .ftExpandedCopy small{color:rgba(247,245,239,.62);font-size:10px;line-height:1.35}
+      .ftExpandedStatus{font-size:9px}
+      .ftStackCollapse{justify-self:end;margin-top:7px}
+      .ftStackFront:focus-visible,.ftExpandedNotification:focus-visible,.ftStackHint button:focus-visible,.ftStackCollapse:focus-visible{outline:2px solid #efdca8;outline-offset:3px}
+      .ftStackFront:active,.ftExpandedNotification:active{transform:scale(.995)}
+      @media(max-width:600px){
+        .ftArrivalToast{border-radius:22px;padding:11px 12px 10px}
+        .ftStackDeck{height:112px}
+        .ftStackFront{min-height:82px;padding:11px 12px}
+        .ftStackFrontCopy strong{font-size:14px}
+        .ftStackHint{font-size:9px}
+        .ftExpandedNotification{min-height:64px;padding:11px 12px}
+      }
+            @media(prefers-reduced-motion:reduce){.ftArrivalToast{animation:none}.ftStackLayer{transition:none}}
     `}</style>
   </section>;
 }

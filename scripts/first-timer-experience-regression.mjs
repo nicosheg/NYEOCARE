@@ -283,11 +283,18 @@ assert.ok(queue.includes('ARIA · FIRST-TIMER CARE')&&queue.includes('STEP 1')&&
   'the Person Journey detail screen must preserve the approved two-step conversation with optional notes and the three contact states');
 assert.ok(queue.includes('dismissed')&&queue.includes('History')&&
   queue.includes('ftNotificationList')&&queue.includes('ftVisitorNotification')&&
-  queue.includes('items.length>4')&&queue.includes('Both steps save independently')&&
+  queue.includes('ftStackFront')&&queue.includes('ftStackLayer-1')&&
+  queue.includes('items.length>2')&&queue.includes('Both steps save independently')&&
   queue.includes('No follow-up is created or sent automatically'),
-  'active, completed and dismissed first-timer journeys must appear as individually actionable visitor rows in one compact queue');
-assert.ok(!queue.includes('ModalPortal')&&!queue.includes('ftArrivalToast')&&!queue.includes('toastExpanded'),
-  'first-timer attention must not create a duplicate floating popup over the canonical ARIA Today queue');
+  'the canonical ARIA Today queue must retain the layered iPhone-style stack and an individually actionable scroll-expanded visitor list');
+assert.ok(queue.includes('ModalPortal')&&queue.includes('ftArrivalToast')&&
+  queue.includes('setTimeout(()=>setToastNotification(null),10000)')&&
+  queue.includes('nyeocare:first-timer-arrival:')&&
+  queue.includes('initialQueueLoaded')&&
+  queue.includes('initialQueueLoaded.current=true')&&
+  queue.includes('Math.abs(dx)>42||dy < -34')&&
+  queue.includes('aria-label="Dismiss notification"'),
+  'only arrivals after the first queue hydration may produce a one-time, swipe-dismissible 10-second toast; existing visitors remain in the persistent inline queue');
 assert.ok(queue.includes("selected.step1?.status==='dismissed'")&&
   queue.includes("selected.step2?.status==='dismissed'")&&
   queue.includes("selected.step2?.status==='completed'?'Update preference':'Save preference'")&&
@@ -411,10 +418,12 @@ assert.ok(queue.includes('<style jsx global>')&&
   'the canonical first-timer queue must use a bounded touch-scroll viewport, compact cards, explicit high-contrast text and glass surfaces');
 
 assert.ok(queue.includes('function FirstTimerNotificationStack')&&
-  queue.includes('items.map(item=>')&&queue.includes('ftVisitorNotification')&&
-  queue.includes('ftNotificationList')&&queue.includes('items.length>4')&&
-  queue.includes('scroll-snap-type:y proximity')&&queue.includes('overscroll-behavior:contain'),
-  'every visitor must have an individual tappable card in a naturally scrollable list with a visible scroll cue when more than four need attention');
+  queue.includes('items.length>2&&<div className="ftStackLayer ftStackLayer-2"')&&
+  queue.includes('ftStackFront')&&queue.includes('ftNotificationList')&&
+  queue.includes('overflow-y:auto')&&queue.includes('scroll-snap-type:y proximity')&&
+  queue.includes('delta < -26')&&queue.includes('Math.abs(event.deltaY)>6')&&
+  queue.includes('View all {items.length}'),
+  'the compact queue must use three progressive glass layers and expand by touch swipe, scroll or a visible control into a scrollable visitor list');
 assert.ok(queue.includes("pathname:'/person/[id]'")&&
   queue.includes("first_timer:String(item.id)")&&
   queue.includes('detailOnly&&selected')&&
@@ -422,8 +431,9 @@ assert.ok(queue.includes("pathname:'/person/[id]'")&&
   queue.includes("router.push(safeInternalPath(backTo))"),
   'tapping a notification must navigate to the real Person Journey and render the same two-step workflow inline');
 assert.ok(queue.includes("compact?'firstTimerQueue firstTimerQueueCompact':'firstTimerQueue'")&&
-  home.includes('FirstTimerAttentionQueue compact'),
-  'ARIA Today keeps a compact inline queue while Team Care reuses the same interaction without a second notification surface');
+  home.includes('FirstTimerAttentionQueue compact')&&
+  queue.includes('!detailOnly&&compact&&toastNotification?.item'),
+  'ARIA Today keeps the permanent compact inline stack and receives the transient toast, while Team Care reuses the shared stack without a duplicate toast');
 assert.ok(attendance.includes("Mark ${fullName} Present below")&&
   attendance.includes("after attendance is confirmed"),
   'adding a visitor must explicitly guide the operator to confirm attendance before ARIA starts first-timer care');

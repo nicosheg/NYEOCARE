@@ -290,9 +290,11 @@ assert.ok(queue.includes('dismissed')&&queue.includes('History')&&
 assert.ok(queue.includes('ModalPortal')&&queue.includes('ftArrivalToast')&&
   queue.includes('setTimeout(()=>setToastNotification(null),10000)')&&
   queue.includes('nyeocare:first-timer-arrival:')&&
+  queue.includes('initialQueueLoaded')&&
+  queue.includes('initialQueueLoaded.current=true')&&
   queue.includes('Math.abs(dx)>42||dy < -34')&&
   queue.includes('aria-label="Dismiss notification"'),
-  'new arrivals must produce a one-time, swipe-dismissible 10-second toast while remaining in the persistent inline queue');
+  'only arrivals after the first queue hydration may produce a one-time, swipe-dismissible 10-second toast; existing visitors remain in the persistent inline queue');
 assert.ok(queue.includes("selected.step1?.status==='dismissed'")&&
   queue.includes("selected.step2?.status==='dismissed'")&&
   queue.includes("selected.step2?.status==='completed'?'Update preference':'Save preference'")&&

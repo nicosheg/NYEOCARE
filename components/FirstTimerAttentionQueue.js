@@ -121,11 +121,23 @@ export default function FirstTimerAttentionQueue({compact=false,focusJourneyId=n
   const pendingRequestIds=useRef({});
   const requestSequence=useRef(0);
   const notifiedArrivals=useRef(new Set());
+  const initialQueueLoaded=useRef(false);
   const toastTouchStart=useRef(null);
   const suppressToastClick=useRef(false);
 
   const notifyNewArrivals=useCallback(nextItems=>{
     if(!compact||detailOnly||showHistory||typeof window==='undefined')return;
+    const pendingItems=nextItems.filter(item=>['waiting','in_progress'].includes(item.status));
+    if(!initialQueueLoaded.current){
+      initialQueueLoaded.current=true;
+      for(const item of pendingItems){
+        const id=String(item.id||'');
+        if(!id)continue;
+        notifiedArrivals.current.add(id);
+        try{window.sessionStorage.setItem('nyeocare:first-timer-arrival:'+id,'1')}catch{}
+      }
+      return;
+    }
     const fresh=[];
     for(const item of nextItems){
       if(!['waiting','in_progress'].includes(item.status))continue;

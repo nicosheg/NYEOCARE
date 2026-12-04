@@ -343,7 +343,7 @@ export default function FirstTimerAttentionQueue({compact=false,focusJourneyId=n
       .ftVisitorArrow{position:relative;z-index:1;color:rgba(239,220,168,.88);font-size:15px;line-height:1}
       .ftListHint{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:25px;padding:2px 3px 0;color:rgba(247,245,239,.48);font-size:8px;line-height:1.3}
       @media(max-width:600px){
-        .ftNotificationList{max-height:250px;gap:6px;padding-right:3px}
+        .ftNotificationList{max-height:264px;gap:6px;padding-right:3px}
         .ftVisitorNotification{min-height:57px;grid-template-columns:27px minmax(0,1fr) auto 9px;gap:7px;padding:7px 8px;border-radius:14px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
         .ftVisitorIcon{width:27px;height:27px;border-radius:9px;font-size:14px}
         .ftVisitorCopy strong{font-size:11.5px}

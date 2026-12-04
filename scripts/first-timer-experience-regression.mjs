@@ -402,6 +402,12 @@ assert.ok(queue.includes("await load(true)")&&queue.includes("anotherOperatorHas
 assert.ok(service.includes("SELECT e.id,e.person_id,e.occurred_at,e.created_at,e.metadata")&&
   service.includes("created_at: row.created_at"),
   'the shared queue must expose the journey creation timestamp separately from the earlier attendance timestamp');
+assert.ok(queue.includes('<style jsx global>')&&
+  queue.includes('color-scheme:dark')&&
+  queue.includes('ftStackFrontCopy strong{color:#f7f5ef')&&
+  queue.includes('-webkit-appearance:none'),
+  'notification stack styling must reach helper and portal-rendered cards with explicit high-contrast text and native button resets');
+
 assert.ok(queue.includes('function FirstTimerNotificationStack')&&
   queue.includes('items.slice(0,3)')&&queue.includes('ftStackLayer-')&&
   queue.includes('Swipe up · View all')&&queue.includes('ftExpandedNotification')&&

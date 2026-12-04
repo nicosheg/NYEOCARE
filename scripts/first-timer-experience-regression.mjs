@@ -282,11 +282,12 @@ assert.ok(queue.includes('ARIA · FIRST-TIMER CARE')&&queue.includes('STEP 1')&&
   queue.includes("We haven't asked yet.")&&queue.includes('Back to ARIA Today'),
   'the Person Journey detail screen must preserve the approved two-step conversation with optional notes and the three contact states');
 assert.ok(queue.includes('dismissed')&&queue.includes('History')&&
-  queue.includes('Swipe up · View all')&&queue.includes('ftExpandedNotification')&&
-  queue.includes('Both steps save independently')&&queue.includes('No follow-up is created or sent automatically'),
-  'completed and dismissed steps must remain distinct, with an expandable shared multi-visitor notification stack');
-assert.ok(queue.includes("import ModalPortal from './ModalPortal'")&&queue.includes('<ModalPortal>')&&queue.includes('</ModalPortal>'),
-  'the compact first-timer notification stack must render through the shared modal portal to avoid parent stacking-context clipping');
+  queue.includes('ftNotificationList')&&queue.includes('ftVisitorNotification')&&
+  queue.includes('items.length>4')&&queue.includes('Both steps save independently')&&
+  queue.includes('No follow-up is created or sent automatically'),
+  'active, completed and dismissed first-timer journeys must appear as individually actionable visitor rows in one compact queue');
+assert.ok(!queue.includes('ModalPortal')&&!queue.includes('ftArrivalToast')&&!queue.includes('toastExpanded'),
+  'first-timer attention must not create a duplicate floating popup over the canonical ARIA Today queue');
 assert.ok(queue.includes("selected.step1?.status==='dismissed'")&&
   queue.includes("selected.step2?.status==='dismissed'")&&
   queue.includes("selected.step2?.status==='completed'?'Update preference':'Save preference'")&&
@@ -403,27 +404,26 @@ assert.ok(service.includes("SELECT e.id,e.person_id,e.occurred_at,e.created_at,e
   service.includes("created_at: row.created_at"),
   'the shared queue must expose the journey creation timestamp separately from the earlier attendance timestamp');
 assert.ok(queue.includes('<style jsx global>')&&
-  queue.includes('color-scheme:dark')&&
-  queue.includes('ftStackFrontCopy strong{color:#f7f5ef')&&
+  queue.includes('ftNotificationList{display:grid')&&queue.includes('overflow-y:auto')&&
+  queue.includes('-webkit-overflow-scrolling:touch')&&
+  queue.includes('ftVisitorCopy strong{overflow:hidden')&&queue.includes('backdrop-filter:blur(16px)')&&
   queue.includes('-webkit-appearance:none'),
-  'notification stack styling must reach helper and portal-rendered cards with explicit high-contrast text and native button resets');
+  'the canonical first-timer queue must use a bounded touch-scroll viewport, compact cards, explicit high-contrast text and glass surfaces');
 
 assert.ok(queue.includes('function FirstTimerNotificationStack')&&
-  queue.includes('items.slice(0,3)')&&queue.includes('ftStackLayer-')&&
-  queue.includes('Swipe up · View all')&&queue.includes('ftExpandedNotification')&&
-  queue.includes('event.deltaY < -6')&&queue.includes('touchStartY.current-endY>26')&&queue.includes('didSwipeRef.current = true')&&queue.includes('if (didSwipeRef.current)'),
-  'first-timer notifications must use a three-card progressive stack that expands by swipe, scroll or an explicit control');
+  queue.includes('items.map(item=>')&&queue.includes('ftVisitorNotification')&&
+  queue.includes('ftNotificationList')&&queue.includes('items.length>4')&&
+  queue.includes('scroll-snap-type:y proximity')&&queue.includes('overscroll-behavior:contain'),
+  'every visitor must have an individual tappable card in a naturally scrollable list with a visible scroll cue when more than four need attention');
 assert.ok(queue.includes("pathname:'/person/[id]'")&&
   queue.includes("first_timer:String(item.id)")&&
   queue.includes('detailOnly&&selected')&&
   queue.includes('ftDetailPage')&&
   queue.includes("router.push(safeInternalPath(backTo))"),
   'tapping a notification must navigate to the real Person Journey and render the same two-step workflow inline');
-assert.ok(queue.includes("compact&&!selected&&activeItems.length>0")&&
-  queue.includes('ftArrivalToastExpanded')&&
-  queue.includes("bottom:calc(88px + env(safe-area-inset-bottom))")&&
-  queue.includes('ftStackMore'),
-  'the slim mobile notification stack must remain visible, show the hidden count and stay clear of the ARIA launcher');
+assert.ok(queue.includes("compact?'firstTimerQueue firstTimerQueueCompact':'firstTimerQueue'")&&
+  home.includes('FirstTimerAttentionQueue compact'),
+  'ARIA Today keeps a compact inline queue while Team Care reuses the same interaction without a second notification surface');
 assert.ok(attendance.includes("Mark ${fullName} Present below")&&
   attendance.includes("after attendance is confirmed"),
   'adding a visitor must explicitly guide the operator to confirm attendance before ARIA starts first-timer care');

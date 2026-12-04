@@ -2,7 +2,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import { getClientSession } from '../lib/clientSession';
-import ModalPortal from './ModalPortal';
 
 const INTENTIONS = [
   ['just_visiting','Just visiting'],
@@ -26,59 +25,34 @@ function safeInternalPath(value) {
   const path = String(value || '/');
   return path.startsWith('/') && !path.startsWith('//') && !/[\r\n]/.test(path) ? path : '/';
 }
-function FirstTimerNotificationStack({items,onOpen,expanded,onToggle,variant='inline',canToggle=true}) {
-  const touchStartY = useRef(null);
-  const didSwipeRef = useRef(false);
-  const onTouchStart = event => {
-    touchStartY.current = event.touches?.[0]?.clientY ?? null;
-    didSwipeRef.current = false;
-  };
-  const onTouchEnd = event => {
-    const endY = event.changedTouches?.[0]?.clientY;
-    const didSwipe = Number.isFinite(touchStartY.current) &&
-      Number.isFinite(endY) && !expanded && touchStartY.current-endY>26;
-    if (didSwipe) {
-      didSwipeRef.current = true;
-      onToggle();
-    }
-    touchStartY.current = null;
-  };
-  const openItem = item => {
-    if (didSwipeRef.current) {
-      didSwipeRef.current = false;
-      return;
-    }
-    onOpen(item);
-  };
-  const onWheel = event => { if (!expanded && event.deltaY < -6) onToggle(); };
+function FirstTimerNotificationStack({items,onOpen}) {
   if (!items?.length) return null;
-  const preview=items.slice(0,3), additional=Math.max(0,items.length-preview.length), headline=items[0];
-  return <div className={'ftStackSurface ftStackSurface-'+variant} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} onWheel={onWheel}>
-    {!expanded ? <>
-      <div className="ftStackDeck" aria-label={items.length+' first-timer notifications'}>
-        {preview.slice(1).reverse().map((item,index)=>{
-          const layer=preview.length-1-index;
-          return <div key={item.id} className={'ftStackLayer ftStackLayer-'+layer} aria-hidden="true"/>;
-        })}
-        <button type="button" className="ftStackFront" onClick={()=>openItem(headline)} aria-label={'Open first-timer care for '+headline.person_name}>
-          <span className="ftStackIcon" aria-hidden="true">✦</span>
-          <span className="ftStackFrontCopy"><span>FIRST-TIMER · SHARED CARE</span><strong>{headline.person_name}</strong><small>Step 1 {stepStateLabel(headline.step1)} · Step 2 {stepStateLabel(headline.step2)}</small></span>
-          <span className="ftStackFrontArrow" aria-hidden="true">↗</span>
-        </button>
-        {additional>0&&<span className="ftStackMore">+{additional} more</span>}
-      </div>
-      <div className="ftStackHint"><span>{items.length} {items.length===1?'visitor':'visitors'} {items.length===1?'needs':'need'} attention</span>
-        {canToggle&&items.length>1&&<button type="button" onClick={onToggle} aria-expanded="false">Swipe up · View all</button>}
-      </div>
-    </> : <>
-      <div className="ftExpandedList" aria-label="All first-timer notifications">
-        {items.map(item=><button type="button" className="ftExpandedNotification" key={item.id} onClick={()=>openItem(item)} aria-label={'Open person journey for '+item.person_name}>
-          <span className="ftExpandedCopy"><span className="ftExpandedEyebrow">FIRST-TIMER · {item.session_name||'Service'}</span><strong>{item.person_name}</strong><small>Step 1 {stepStateLabel(item.step1)} · Step 2 {stepStateLabel(item.step2)}</small></span>
-          <span className={'ftExpandedStatus ftExpandedStatus-'+item.status}>{item.status==='in_progress'?'In progress':item.status==='completed'?'Completed':item.status==='dismissed'?'Dismissed':'Waiting'}<b aria-hidden="true">↗</b></span>
-        </button>)}
-      </div>
-      {canToggle&&<button type="button" className="ftStackCollapse" onClick={onToggle} aria-expanded="true">Show less</button>}
-    </>}
+  return <div className="ftStackSurface">
+    <div className="ftNotificationList" tabIndex={0} role="group" aria-label="First-timer visitors. Scroll to browse and tap a visitor to open their journey.">
+      {items.map(item=>{
+        const state=item.status==='in_progress'?'In progress':item.status==='completed'?'Completed':item.status==='dismissed'?'Dismissed':'Waiting';
+        return <button
+          type="button"
+          className={'ftVisitorNotification ftVisitorNotification-'+item.status}
+          key={item.id}
+          onClick={()=>onOpen(item)}
+          aria-label={'Open '+item.person_name+' person journey. '+state+'. Step 1 '+stepStateLabel(item.step1)+'. Step 2 '+stepStateLabel(item.step2)+'.'}
+        >
+          <span className="ftVisitorIcon" aria-hidden="true">✦</span>
+          <span className="ftVisitorCopy">
+            <span className="ftVisitorEyebrow">FIRST-TIMER · {item.session_name||'SERVICE'}</span>
+            <strong>{item.person_name}</strong>
+            <small>Step 1 {stepStateLabel(item.step1)} <i aria-hidden="true">·</i> Step 2 {stepStateLabel(item.step2)}</small>
+          </span>
+          <span className={'ftVisitorState ftVisitorState-'+item.status}>{state}</span>
+          <span className="ftVisitorArrow" aria-hidden="true">↗</span>
+        </button>;
+      })}
+    </div>
+    <div className="ftListHint">
+      <span>{items.length>4?'↕ Scroll to browse':'Tap a visitor to open their journey'}</span>
+      {items.length>4&&<span>{items.length} visitors</span>}
+    </div>
   </div>;
 }
 
@@ -95,8 +69,6 @@ export default function FirstTimerAttentionQueue({compact=false,focusJourneyId=n
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
   const [showHistory,setShowHistory]=useState(false);
-  const [expanded,setExpanded]=useState(false);
-  const [toastExpanded,setToastExpanded]=useState(false);
   const focusedJourneyRef=useRef('');
   const pendingRequestIds=useRef({});
   const requestSequence=useRef(0);
@@ -285,18 +257,14 @@ export default function FirstTimerAttentionQueue({compact=false,focusJourneyId=n
 
   return <section className={detailOnly?'firstTimerQueue ftDetailOnly':compact?'firstTimerQueue firstTimerQueueCompact':'firstTimerQueue'} aria-label="First-timer attention">
     {!detailOnly&&<>
-      {compact&&!selected&&activeItems.length>0&&<ModalPortal><aside className={'ftArrivalToast '+(toastExpanded?'ftArrivalToastExpanded':'')} role="region" aria-label="First-timer notifications" aria-live="polite">
-        <div className="ftArrivalToastHeader"><div><span>ARIA · SHARED ATTENTION</span><strong>{activeItems.length} {activeItems.length===1?'visitor needs':'visitors need'} attention</strong></div><span className="ftArrivalLive">LIVE</span></div>
-        <FirstTimerNotificationStack items={activeItems} expanded={toastExpanded} onToggle={()=>setToastExpanded(value=>!value)} onOpen={openItem} variant="toast"/>
-      </aside></ModalPortal>}
       <header className="ftHeader">
         <div className="ftHeading"><span className="ftEyebrow">ARIA · SHARED ATTENTION</span><h3>First-timer care</h3><p>{activeItems.length?openCount+' waiting · '+inProgressCount+' in progress':'No first-timer interactions waiting.'}</p></div>
-        <button type="button" className="ftHistory" onClick={()=>{setShowHistory(value=>!value);setExpanded(false)}}>{showHistory?'Open queue':'History'}</button>
+        <button type="button" className="ftHistory" onClick={()=>setShowHistory(value=>!value)}>{showHistory?'Open queue':'History'}</button>
       </header>
       {error&&!selected&&<div className="ftError" role="alert">{error}<button type="button" onClick={()=>load()}>Retry</button></div>}
       {!error&&loading&&items.length===0&&<div className="ftLoading">Checking for first-time visitors…</div>}
       {!loading&&!error&&sectionItems.length===0&&<div className="ftEmpty">{showHistory?'No first-timer history yet.':'New first-timer interactions will appear here after attendance is saved.'}</div>}
-      {sectionItems.length>0&&<FirstTimerNotificationStack items={sectionItems} expanded={showHistory||expanded} onToggle={()=>setExpanded(value=>!value)} onOpen={openItem} variant="inline" canToggle={!showHistory}/>}
+      {sectionItems.length>0&&<FirstTimerNotificationStack items={sectionItems} onOpen={openItem}/>}
       {showHistory&&items.length>0&&<small className="ftHistoryHint">Completed and dismissed interactions remain distinguishable in this history.</small>}
     </>}
     {detailOnly&&selected&&<section className="ftDetailPage"><div className="ftDetailPanel">
@@ -354,23 +322,37 @@ export default function FirstTimerAttentionQueue({compact=false,focusJourneyId=n
       {!loading&&<button type="button" onClick={closeItem}>Back to ARIA Today</button>}
     </div>}
     <style jsx global>{`
-      .ftArrivalToast{position:fixed;z-index:13050;right:14px;bottom:calc(88px + env(safe-area-inset-bottom));box-sizing:border-box;width:min(372px,calc(100vw - 28px));max-height:min(58vh,460px);overflow-y:auto;padding:11px 12px 10px;border:1px solid rgba(214,184,106,.34);border-radius:20px;background:linear-gradient(150deg,rgba(20,34,56,.97),rgba(8,16,31,.98));color:#f4f2ec;box-shadow:0 18px 58px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.07);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);animation:ftArrivalIn .26s cubic-bezier(.2,.8,.2,1)}
-      .ftArrivalToastExpanded{max-height:min(70vh,560px)}@keyframes ftArrivalIn{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
-      .ftArrivalToastHeader{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:5px}.ftArrivalToastHeader>div{display:grid;gap:3px;min-width:0}.ftArrivalToastHeader>div>span{color:#d6b86a;font-size:7px;letter-spacing:.17em;font-weight:800}.ftArrivalToastHeader strong{font-size:11px;line-height:1.3}
-      .ftArrivalLive{flex:0 0 auto;padding:4px 7px;border:1px solid rgba(127,191,154,.2);border-radius:999px;background:rgba(127,191,154,.07);color:#a9dfbe;font-size:7px;letter-spacing:.12em;font-weight:800}
-      .ftStackSurface{width:100%;min-width:0}.ftStackDeck{position:relative;height:105px;margin:4px 0 0;touch-action:pan-y;user-select:none;-webkit-user-select:none}
-      .ftStackLayer{position:absolute;top:19px;left:6%;width:88%;height:72px;border:1px solid rgba(214,184,106,.12);border-radius:16px;background:linear-gradient(145deg,rgba(255,255,255,.11),rgba(255,255,255,.035));box-shadow:0 7px 18px rgba(0,0,0,.16);pointer-events:none}
-      .ftStackLayer-1{top:10px;left:3%;width:94%;opacity:.74}.ftStackLayer-2{top:20px;left:6%;width:88%;opacity:.44}
-      .ftStackFront{position:absolute;z-index:3;top:0;left:0;box-sizing:border-box;width:100%;min-width:0;min-height:75px;display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid rgba(214,184,106,.38);border-radius:17px;background:linear-gradient(125deg,rgba(28,45,69,.99),rgba(12,24,43,.99));color:#f5f4ef;text-align:left;box-shadow:0 12px 28px rgba(0,0,0,.26),inset 0 1px 0 rgba(255,255,255,.08);cursor:pointer}
-      .ftStackFront:focus-visible,.ftStackHint button:focus-visible,.ftExpandedNotification:focus-visible{outline:2px solid rgba(232,212,154,.8);outline-offset:3px}
-      .ftStackIcon{flex:0 0 32px;width:32px;height:32px;display:grid;place-items:center;border:1px solid rgba(214,184,106,.26);border-radius:11px;background:rgba(214,184,106,.1);color:#f0dfaf;font-size:17px}
-      .ftStackFrontCopy{display:grid;gap:3px;flex:1;min-width:0}.ftStackFrontCopy>span{color:#d6b86a;font-size:7px;letter-spacing:.12em;font-weight:800}.ftStackFrontCopy strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:750;line-height:1.25}.ftStackFrontCopy small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:rgba(255,255,255,.58);font-size:8px;line-height:1.3}.ftStackFrontArrow{flex:0 0 auto;color:#e8d49a;font-size:16px}
-      .ftStackMore{position:absolute;z-index:4;right:9px;bottom:0;padding:4px 8px;border:1px solid rgba(214,184,106,.25);border-radius:999px;background:#172740;color:#f0dfaf;font-size:8px;font-weight:750;box-shadow:0 4px 12px rgba(0,0,0,.22)}
-      .ftStackHint{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:1px;color:rgba(255,255,255,.44);font-size:8px;line-height:1.35}.ftStackHint button,.ftStackCollapse{min-height:32px;padding:0 7px;border:0;background:transparent;color:#e6d39e;font-size:8px;font-weight:700;cursor:pointer;white-space:nowrap}
-      .ftExpandedList{display:grid;gap:6px;max-height:44vh;overflow:auto;padding:4px 1px 2px;overscroll-behavior:contain}.ftExpandedNotification{box-sizing:border-box;width:100%;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 11px;border:1px solid rgba(255,255,255,.09);border-radius:13px;background:linear-gradient(145deg,rgba(255,255,255,.065),rgba(255,255,255,.025));color:#f5f4ef;text-align:left;cursor:pointer}
-      .ftExpandedCopy{display:grid;gap:3px;min-width:0}.ftExpandedEyebrow{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#d6b86a;font-size:7px;letter-spacing:.12em;font-weight:750}.ftExpandedCopy strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:700}.ftExpandedCopy small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:rgba(255,255,255,.5);font-size:8px}
-      .ftExpandedStatus{flex:0 0 auto;display:grid;justify-items:end;gap:3px;color:#e8d49a;font-size:8px}.ftExpandedStatus b{font-size:14px;font-weight:500}.ftExpandedStatus-completed{color:#9bd5ae}.ftExpandedStatus-dismissed{color:rgba(255,255,255,.48)}
-      .ftStackCollapse{justify-self:end;min-height:34px;margin-top:4px;padding:0 10px;border:1px solid rgba(214,184,106,.2);border-radius:9px;background:rgba(214,184,106,.05)}
+      .ftStackSurface{width:100%;min-width:0}
+      .ftNotificationList{display:grid;gap:7px;max-height:264px;overflow-y:auto;overflow-x:hidden;padding:5px 4px 6px 2px;margin:2px -2px 0;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:rgba(214,184,106,.34) transparent;scroll-snap-type:y proximity}
+      .ftNotificationList:focus-visible{outline:1px solid rgba(232,212,154,.42);outline-offset:3px;border-radius:14px}
+      .ftVisitorNotification{position:relative;isolation:isolate;overflow:hidden;box-sizing:border-box;width:100%;min-width:0;min-height:59px;display:grid;grid-template-columns:29px minmax(0,1fr) auto 10px;align-items:center;gap:9px;padding:8px 10px;border:1px solid rgba(214,184,106,.22);border-radius:15px;background:radial-gradient(120% 150% at 0% 0%,rgba(143,175,214,.16),transparent 55%),linear-gradient(135deg,rgba(47,68,94,.72),rgba(17,31,51,.82));color:#f7f5ef;text-align:left;font-family:inherit;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),inset 0 -1px 0 rgba(0,0,0,.16),0 7px 18px rgba(0,0,0,.16);scroll-snap-align:start;transition:transform .18s ease,border-color .18s ease,background .18s ease}
+      .ftVisitorNotification::before{content:"";position:absolute;z-index:-1;inset:0;background:linear-gradient(112deg,rgba(255,255,255,.075),transparent 38%,rgba(255,255,255,.018)72%,transparent);pointer-events:none}
+      .ftVisitorNotification::after{content:"";position:absolute;z-index:-1;top:-35px;right:22px;width:96px;height:70px;border-radius:50%;background:radial-gradient(ellipse,rgba(232,212,154,.10),transparent 72%);filter:blur(5px);pointer-events:none}
+      .ftVisitorNotification:focus-visible{outline:2px solid #efdca8;outline-offset:2px;border-color:rgba(232,212,154,.54)}
+      .ftVisitorNotification:active{transform:scale(.992);border-color:rgba(232,212,154,.42)}
+      .ftVisitorIcon{position:relative;z-index:1;display:grid;place-items:center;width:29px;height:29px;border:1px solid rgba(214,184,106,.26);border-radius:10px;background:linear-gradient(145deg,rgba(214,184,106,.20),rgba(214,184,106,.06));color:#efdca8;font-size:15px;box-shadow:inset 0 1px 0 rgba(255,255,255,.11)}
+      .ftVisitorCopy{position:relative;z-index:1;display:grid;gap:2px;min-width:0}
+      .ftVisitorEyebrow{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#e6cb83;font-size:7px;letter-spacing:.13em;font-weight:800;line-height:1.15}
+      .ftVisitorCopy strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#fbfaf5;font-size:12px;font-weight:720;line-height:1.2;letter-spacing:-.01em}
+      .ftVisitorCopy small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:rgba(247,245,239,.64);font-size:9px;line-height:1.25}
+      .ftVisitorCopy small i{padding:0 2px;color:rgba(232,212,154,.62);font-style:normal}
+      .ftVisitorState{position:relative;z-index:1;justify-self:end;padding:4px 7px;border:1px solid rgba(214,184,106,.22);border-radius:999px;background:rgba(214,184,106,.075);color:#f0dfb2;font-size:8px;font-weight:700;line-height:1;white-space:nowrap}
+      .ftVisitorState-in_progress{border-color:rgba(143,175,214,.28);background:rgba(143,175,214,.10);color:#c6dcf3}
+      .ftVisitorState-completed{border-color:rgba(127,191,154,.24);background:rgba(127,191,154,.09);color:#a9dfbe}
+      .ftVisitorState-dismissed{border-color:rgba(255,255,255,.10);background:rgba(255,255,255,.04);color:rgba(247,245,239,.52)}
+      .ftVisitorArrow{position:relative;z-index:1;color:rgba(239,220,168,.88);font-size:15px;line-height:1}
+      .ftListHint{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:25px;padding:2px 3px 0;color:rgba(247,245,239,.48);font-size:8px;line-height:1.3}
+      @media(max-width:600px){
+        .ftNotificationList{max-height:264px;gap:6px;padding-right:3px}
+        .ftVisitorNotification{min-height:57px;grid-template-columns:27px minmax(0,1fr) auto 9px;gap:7px;padding:7px 8px;border-radius:14px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+        .ftVisitorIcon{width:27px;height:27px;border-radius:9px;font-size:14px}
+        .ftVisitorCopy strong{font-size:11.5px}
+        .ftVisitorCopy small{font-size:8.5px}
+        .ftVisitorState{padding:4px 6px;font-size:7.5px}
+        .ftVisitorArrow{font-size:13px}
+        .ftListHint{font-size:7.5px}
+      }
+      @media(prefers-reduced-motion:reduce){.ftVisitorNotification{transition:none}}
       .firstTimerQueue{width:100%;margin:0 0 9px;padding:10px 11px;border:1px solid rgba(214,184,106,.18);border-radius:16px;background:linear-gradient(145deg,rgba(214,184,106,.055),rgba(255,255,255,.012));box-sizing:border-box}.firstTimerQueueCompact{margin:0 0 8px;padding:9px}
       .ftHeader{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px}.ftHeading{min-width:0}.ftEyebrow{display:block;color:var(--ny-gold,#d6b86a);font-size:8px;letter-spacing:.17em;font-weight:750}.ftHeading h3{margin:3px 0 2px;color:var(--ny-text,#f4f2ec);font-size:14px;font-weight:650}.ftHeading p{margin:0;color:var(--ny-text-muted,rgba(255,255,255,.58));font-size:10px}
       .ftHistory{min-height:36px;padding:0 10px;border:1px solid rgba(214,184,106,.2);border-radius:9px;background:rgba(214,184,106,.05);color:var(--ny-gold-soft,#efdfb7);font-size:10px;font-weight:650;cursor:pointer}.ftHistoryHint{display:block;margin-top:6px;color:rgba(255,255,255,.43);font-size:9px}
@@ -400,50 +382,13 @@ export default function FirstTimerAttentionQueue({compact=false,focusJourneyId=n
       @media(max-width:600px){.ftOverlay{padding:7px} .ftModal{max-height:96vh;max-height:96dvh;padding:12px;border-radius:15px}.ftModalHeader h2{font-size:16px}.ftSteps{grid-template-columns:1fr}.ftStep{padding:10px}.ftModalFooter{align-items:flex-start;flex-direction:column}.ftDone{width:100%}}
 
       @media(max-width:600px){
-        .ftArrivalToast{left:12px;right:12px;bottom:calc(86px + env(safe-area-inset-bottom));width:auto;padding:10px 11px}
-        .ftArrivalToastExpanded{max-height:66vh}.firstTimerQueueCompact{padding:8px}
-        .ftStackFront{min-height:70px;padding:9px}.ftStackIcon{flex-basis:29px;width:29px;height:29px}
-        .ftDetailPanel{padding:11px;border-radius:15px}.ftDetailBar{align-items:flex-start}.ftDetailBar button{white-space:nowrap}
-        .ftSteps{grid-template-columns:1fr}.ftModalFooter{align-items:flex-start;flex-direction:column}
+        .firstTimerQueueCompact{padding:8px}
+        .ftDetailPanel{padding:11px;border-radius:15px}
+        .ftDetailBar{align-items:flex-start}
+        .ftDetailBar button{white-space:nowrap}
+        .ftSteps{grid-template-columns:1fr}
+        .ftModalFooter{align-items:flex-start;flex-direction:column}
       }
-      /* The stack is a separate React component and the compact version is rendered through a portal.
-         Keep these uniquely-prefixed selectors global so the stack never loses its surface styles. */
-      .ftArrivalToast{color-scheme:dark;isolation:isolate}
-      .ftArrivalToastHeader>div>span{font-size:8px}
-      .ftArrivalToastHeader strong{font-size:12px;letter-spacing:-.01em}
-      .ftStackDeck{height:116px;margin:8px 0 2px}
-      .ftStackLayer{height:82px;top:25px;border-radius:19px;background:linear-gradient(145deg,rgba(48,67,92,.82),rgba(17,31,51,.9));border-color:rgba(214,184,106,.2);box-shadow:0 8px 22px rgba(0,0,0,.24)}
-      .ftStackLayer-1{top:12px;left:3%;width:94%;opacity:.82}
-      .ftStackLayer-2{top:25px;left:6%;width:88%;opacity:.64}
-      .ftStackFront{position:absolute;overflow:hidden;isolation:isolate;min-height:86px;padding:13px 14px;border-radius:19px;border-color:rgba(224,198,129,.46);background:radial-gradient(130% 150% at 100% 0%,rgba(214,184,106,.2),transparent 46%),linear-gradient(135deg,#203653 0%,#14243d 55%,#0e1b30 100%);color:#f7f5ef;font-family:inherit;font-size:14px;-webkit-appearance:none;appearance:none}
-      .ftStackFront::before{content:"";position:absolute;z-index:-1;top:-52px;right:-30px;width:150px;height:150px;border-radius:50%;background:radial-gradient(circle,rgba(232,212,154,.12),transparent 68%);pointer-events:none}
-      .ftStackIcon{flex-basis:36px;width:36px;height:36px;border-radius:12px;background:linear-gradient(145deg,rgba(214,184,106,.2),rgba(214,184,106,.06));font-size:18px}
-      .ftStackFrontCopy{gap:4px}
-      .ftStackFrontCopy>span{color:#e6cb83;font-size:8px;letter-spacing:.14em}
-      .ftStackFrontCopy strong{color:#f7f5ef;font-size:15px;letter-spacing:-.015em;line-height:1.2}
-      .ftStackFrontCopy small{color:rgba(247,245,239,.68);font-size:10px;line-height:1.35}
-      .ftStackFrontArrow{color:#efdca8;font-size:18px}
-      .ftStackMore{right:10px;bottom:1px;padding:5px 9px;border-color:rgba(224,198,129,.38);background:#1b2d47;color:#f5e6bb;font-size:9px}
-      .ftStackHint{margin-top:1px;color:rgba(247,245,239,.58);font-size:10px}
-      .ftStackHint button,.ftStackCollapse{min-height:34px;padding:0 10px;border:1px solid rgba(224,198,129,.2);border-radius:999px;background:rgba(214,184,106,.07);color:#f0dfb2;font-family:inherit;font-size:10px;font-weight:700;-webkit-appearance:none;appearance:none}
-      .ftExpandedList{gap:8px;padding:5px 1px 3px}
-      .ftExpandedNotification{min-height:68px;padding:12px 13px;border-color:rgba(214,184,106,.16);border-radius:15px;background:linear-gradient(145deg,rgba(42,61,86,.92),rgba(18,32,52,.96));color:#f7f5ef;font-family:inherit;font-size:13px;-webkit-appearance:none;appearance:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.035)}
-      .ftExpandedEyebrow{color:#e6cb83;font-size:8px;letter-spacing:.13em}
-      .ftExpandedCopy strong{color:#f7f5ef;font-size:13px;line-height:1.25}
-      .ftExpandedCopy small{color:rgba(247,245,239,.62);font-size:10px;line-height:1.35}
-      .ftExpandedStatus{font-size:9px}
-      .ftStackCollapse{justify-self:end;margin-top:7px}
-      .ftStackFront:focus-visible,.ftExpandedNotification:focus-visible,.ftStackHint button:focus-visible,.ftStackCollapse:focus-visible{outline:2px solid #efdca8;outline-offset:3px}
-      .ftStackFront:active,.ftExpandedNotification:active{transform:scale(.995)}
-      @media(max-width:600px){
-        .ftArrivalToast{border-radius:22px;padding:11px 12px 10px}
-        .ftStackDeck{height:112px}
-        .ftStackFront{min-height:82px;padding:11px 12px}
-        .ftStackFrontCopy strong{font-size:14px}
-        .ftStackHint{font-size:9px}
-        .ftExpandedNotification{min-height:64px;padding:11px 12px}
-      }
-            @media(prefers-reduced-motion:reduce){.ftArrivalToast{animation:none}.ftStackLayer{transition:none}}
     `}</style>
   </section>;
 }

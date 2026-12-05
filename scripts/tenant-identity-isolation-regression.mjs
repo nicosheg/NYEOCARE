@@ -49,7 +49,7 @@ assert.match(peopleApi, /findIdentityCandidates\(orgId,incomingNameKey,phone,cli
 assert.match(peopleApi, /async function duplicatePhone\(orgId,phone,excludeId=null,db=pool\)/);
 assert.match(peopleApi, /SELECT id,organization_id,display_name,phone FROM people/);
 assert.match(peopleApi, /return filterRowsToOrganization\(q\.rows,orgId\)\[0\]\|\|null/);
-assert.match(mutationEngine, /FROM people p WHERE p\\.organization_id=\\$1 AND p\\.status='active'/);
+assert.ok(mutationEngine.includes("FROM people p WHERE p.organization_id=$1 AND p.status='active'"),'the active identity candidate query must remain tenant-scoped');
 const nonActiveCandidatePredicate = '" AND "+nonActiveCandidateExpr+" "';
 const oldArchivedCandidatePredicate = '" AND (NOT "+mergedArchiveExpr+" OR ("+phoneMatchExpr+")) "';
 assert.ok(

@@ -74,7 +74,24 @@ export default function ReviewCenterTab({modal=false,onClose,initialReviewId=''}
    finish();
    const refreshed=await load({silent:true});
    if(!refreshed)setError('The person record was saved and verified, but Review Center could not refresh. Refresh the queue before continuing.');
-  }catch(e){if(['SHARED_PHONE_REVIEW_REQUIRED','SHARED_PHONE_REVIEW_STALE'].includes(String(e?.code||''))){setSharedPhoneReview({message:e.message||'This phone number is already on another person.',phone_numbers:Array.isArray(e.data?.phone_numbers)?e.data.phone_numbers:[],phone_owners:Array.isArray(e.data?.phone_owners)?e.data.phone_owners:[],action:effectiveMode||'edit',includeScannedPhones});setError('')}else if(e?.code==='IDENTITY_EDIT_TARGET_STALE'&&editIdentityReview){resetDetail();await load({silent:true});setError('The original person changed while you were reviewing. The pending review has been refreshed; open it again and compare the current details.')}else setError(e.message||'Review action could not be completed.')}finally{setBusy(false)}
+  }catch(e){
+   if(['SHARED_PHONE_REVIEW_REQUIRED','SHARED_PHONE_REVIEW_STALE'].includes(String(e?.code||''))){
+    setSharedPhoneReview({message:e.message||'This phone number is already on another person.',phone_numbers:Array.isArray(e.data?.phone_numbers)?e.data.phone_numbers:[],phone_owners:Array.isArray(e.data?.phone_owners)?e.data.phone_owners:[],action:effectiveMode||'edit',includeScannedPhones});
+    setError('');
+   }else if(e?.code==='PERSON_IDENTITY_REVIEW_STALE'&&active?.kind==='person_identity_review'){
+    const refreshedCandidates=Array.isArray(e.data?.candidates)?e.data.candidates:[];
+    const staleReviewId=String(active.source_review_id||active.id||'').replace(/^identity:/,'');
+    setActive(current=>current&&String(current.source_review_id||current.id||'').replace(/^identity:/,'')===staleReviewId?{...current,candidates:refreshedCandidates}:current);
+    setSelected(null);
+    setSharedPhoneReview(null);
+    setError(refreshedCandidates.length
+     ?'The possible matches changed while this review was open. The current candidates have been refreshed. Compare them again before deciding.'
+     :'The previous match is no longer a valid duplicate candidate. The review is still pending. Check the proposed details, then choose “Keep separate and add person” if this is genuinely a different person.');
+    await load({silent:true});
+   }else if(e?.code==='IDENTITY_EDIT_TARGET_STALE'&&editIdentityReview){
+    resetDetail();await load({silent:true});setError('The original person changed while you were reviewing. The pending review has been refreshed; open it again and compare the current details.');
+   }else setError(e.message||'Review action could not be completed.');
+  }finally{setBusy(false)}
  }
  async function bulkDismiss(){const ids=selectedIds.filter(id=>items.some(x=>x.id===id&&x.kind==='scan_identity_review'));if(!ids.length||busy)return;setBusy(true);setError('');try{await api('/api/review/resolve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids,action:'dismiss'})});setItems(prev=>prev.filter(x=>!ids.includes(x.id)));clearSelection();await load({silent:true})}catch(e){setError(e.message||'Selected reviews could not be cleared safely.')}finally{setBusy(false)}}
 

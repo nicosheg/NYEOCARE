@@ -32,8 +32,10 @@ expect(!peopleMutation.includes("x->>'normalized'=$3) LIMIT 1"),'People duplicat
 expect(peopleMutation.includes('export async function findIdentityCandidates(organizationId,nameKey,phone,db=pool,excludePersonId=null)'), 'Canonical identity matching must be shared across People and ARIA mutation routes.');
 expect(peopleMutation.includes('const phoneMatchExpr="($2::text IS NOT NULL AND (p.phone=$2 OR')&&peopleMutation.includes("v->>'normalized'=$2 OR regexp_replace")&&peopleMutation.includes('LIMIT 20'),'Identity candidate SQL must group normalized-phone OR predicates and cap candidate review queries.');
 expect(peopleMutation.includes(`const nonActiveCandidateExpr="(p.status='inactive' OR ("+mergedArchiveExpr+" AND "+phoneMatchExpr+"))";`),'Ordinary archived/removed people must never block re-creation; inactive people and merged lineage with phone evidence remain eligible.');
-expect(peopleMutation.includes('" AND "+nonActiveCandidateExpr+" "'),'The canonical identity query must apply the non-active candidate lifecycle gate to its SQL.');
-expect(!peopleMutation.includes('" AND (NOT "+mergedArchiveExpr+" OR ("+phoneMatchExpr+")) "'),'Archived non-merge records must not be eligible through the old broad archive predicate.');
+const nonActiveCandidateSql = '" AND "+nonActiveCandidateExpr+" "';
+const legacyArchivedCandidateSql = '" AND (NOT "+mergedArchiveExpr+" OR ("+phoneMatchExpr+")) "';
+expect(peopleMutation.includes(nonActiveCandidateSql),'The canonical identity query must apply the non-active candidate lifecycle gate to its SQL.');
+expect(!peopleMutation.includes(legacyArchivedCandidateSql),'Archived non-merge records must not be eligible through the old broad archive predicate.');
 expect(workspace.includes("export function currentTime"),'Universal workspace must expose current time.');
 expect(workspace.includes("export async function latestAttendance"),'Universal workspace must expose latest attendance.');
 expect(workspace.includes("export async function recentActivity"),'Universal workspace must expose activity history.');

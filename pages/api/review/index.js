@@ -42,13 +42,11 @@ const identityCandidateRows=identityCandidateIds.length?(await pool.query(
 const identityCandidateById=new Map(identityCandidateRows.map(row=>[String(row.id),row]));
 const identityItems=identityReviewRows.map(row=>{
  const proposed=row.proposed_payload&&typeof row.proposed_payload==='object'?row.proposed_payload:{};
- const savedMatches=Array.isArray(row.match_evidence?.matches)?row.match_evidence.matches:[];
  const ids=Array.isArray(row.candidate_person_ids)?row.candidate_person_ids.map(String):[];
  const candidates=ids.map(id=>{
   const liveRow=identityCandidateById.get(id);
-  const saved=savedMatches.find(candidate=>String(candidate.id)===id);
-  const value=liveRow||saved;
-  if(!value)return null;
+  if(!liveRow||String(liveRow.status||'').toLowerCase()==='archived')return null;
+  const value=liveRow;
   return {
    ...value,id,
    name:nameOf(value),display_name:nameOf(value),
@@ -58,7 +56,9 @@ const identityItems=identityReviewRows.map(row=>{
    verification_status:value.identity_verification_status||value.verification_status||'unverified'
   };
  }).filter(Boolean);
- const reasons=Array.isArray(row.match_evidence?.review_reasons)?row.match_evidence.review_reasons:[];
+ const reasons=Array.isArray(row.match_evidence?.original_review_reasons)
+  ?row.match_evidence.original_review_reasons
+  :(Array.isArray(row.match_evidence?.review_reasons)?row.match_evidence.review_reasons:[]);
  const top=candidates[0];
  return {
   id:'identity:'+row.id,source_review_id:row.id,source_request_id:row.client_request_id,

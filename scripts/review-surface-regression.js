@@ -31,11 +31,14 @@ assert.match(reviewResolve,/Invalid bulk review action/);
 assert.match(reviewResolve,/status='rejected'/);
 
 const openStart=review.indexOf('function open(item){');
-const closeStart=review.indexOf(' function close()',openStart);
+const closeStart=review.indexOf('\n function selectCandidate(candidate)',openStart);
 assert.ok(openStart>=0&&closeStart>openStart,'Review detail opener must exist');
 const openBody=review.slice(openStart,closeStart);
-assert.ok(openBody.includes('setActive(item)'),'opening a review should only open its detail');
+assert.ok(openBody.includes('setActive(currentItem)'),'opening a review should only open its sanitized detail state');
 assert.doesNotMatch(openBody,/api\(|setItems\(/,'opening a review must not resolve/remove it');
+assert.match(review,/action:'refresh'/,'opening an identity review must trigger a separate non-resolving server revalidation');
+assert.match(review,/identityRefreshStatus==='checking'/,'identity decisions must wait while current matches are checked');
+assert.match(review,/disabled=\{busy\|\|!identityRefreshReady\}/,'identity review actions must remain disabled until revalidation succeeds');
 assert.match(review,/active\.kind!=='scan_identity_review'&&<div role="status"/,'the long workflow status must not crowd the scan identity decision screen');
 assert.match(review,/const detail=active\?<ModalPortal>/,'the detail sheet must render outside transformed/scrolling ancestors');
 assert.match(review,/sheetBody:\{flex:'1 1 auto',minHeight:0,overflowY:'auto'/,'review details must scroll independently');

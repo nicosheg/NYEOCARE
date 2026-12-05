@@ -56,7 +56,7 @@ assert.ok(
 );
 assert.ok(mutationEngine.includes('" AND "+nonActiveCandidateExpr+" "),'the archived/inactive lifecycle predicate must be applied to the canonical query');
 assert.ok(!mutationEngine.includes('" AND (NOT "+mergedArchiveExpr+" OR ("+phoneMatchExpr+")) "'),'the old predicate that admitted every non-merged archived record must stay retired');
-assert.match(mutationEngine, /FROM people p WHERE p\.organization_id=\$1 AND p\.status IN \('inactive','archived'\)/);
+assert.ok(mutationEngine.includes(`FROM people p WHERE p.organization_id=$1 AND p.status IN ('inactive','archived')`),'the historical-status scan must apply the non-active eligibility gate below');
 assert.match(mutationEngine, /const scopedRows=filterRowsToOrganization\(result\.rows,organizationId\)/);
 assert.ok(mutationEngine.includes("organization_id:String(row.organization_id)"), 'Every identity candidate must preserve its source organization ID.');
 assert.ok(peopleApi.includes('filterRowsToOrganization(rawCandidates,orgId)'), 'The People API must reject foreign-tenant candidates again at its response boundary.');

@@ -31,7 +31,7 @@ assert.match(reviewResolve,/Invalid bulk review action/);
 assert.match(reviewResolve,/status='rejected'/);
 
 const openStart=review.indexOf('function open(item){');
-const closeStart=review.indexOf(' function close()',openStart);
+const closeStart=review.indexOf('\n function selectCandidate(candidate)',openStart);
 assert.ok(openStart>=0&&closeStart>openStart,'Review detail opener must exist');
 const openBody=review.slice(openStart,closeStart);
 assert.ok(openBody.includes('setActive(currentItem)'),'opening a review should only open its sanitized detail state');

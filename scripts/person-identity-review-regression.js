@@ -94,6 +94,18 @@ assert.ok(identityReviewQueue.includes('person_identity_review_items') && identi
 assert.ok(bulkCreateApi.includes('persistPersonIdentityReview') && attendanceVisitorApi.includes('persistPersonIdentityReview') && mutation.includes('persistPersonIdentityReview'), 'Bulk add, attendance visitor creation, and ARIA direct creation must use durable review persistence too.');
 assert.ok(duplicateDetector.includes("['keep_separate','not_duplicate'].includes(x.decision)"), 'Human-confirmed not-duplicate decisions must stop repeat duplicate suggestions.');
 const reviewMerge=read('pages/api/review/person-identity-action.js');
+assert.ok(reviewTab.includes(`e?.code==='PERSON_IDENTITY_REVIEW_STALE'&&active?.kind==='person_identity_review'`) &&
+  reviewTab.includes('const refreshedCandidates=Array.isArray(e.data?.candidates)?e.data.candidates:[]') &&
+  reviewTab.includes('candidates:refreshedCandidates') &&
+  reviewTab.includes('setSelected(null)') &&
+  reviewTab.includes('await load({silent:true})'),
+  'a stale identity review must refresh its live candidate set in the open detail view without resolving or dismissing the pending proposal');
+assert.ok(reviewTab.includes('The previous match is no longer a valid duplicate candidate. The review is still pending.') &&
+  reviewTab.includes('Keep separate and add person'),
+  'when an archived candidate disappears, Review Center must explain the refreshed pending state and preserve the explicit add-person decision');
+assert.ok(reviewTab.includes("result?.review_status!=='resolved'") &&
+  reviewTab.includes('if(result?.verified!==true||result?.persisted!==true||result?.review_status!==\'resolved\'||!result?.person_id)'),
+  'a refreshed stale review must never be removed from the queue until an explicit server-verified decision resolves it');
 assert.ok(mutation.includes('durable.status!==\'pending\'') && mutation.includes('randomUUID()'), 'A resolved edit review must not be reused as a new pending review when the same proposal is submitted again.');
 assert.ok(mutation.includes('updated_at:current.updated_at?new Date(current.updated_at).toISOString():null'), 'A People edit identity review must capture the source record version when it is queued.');
 assert.ok(reviewMerge.includes('IDENTITY_EDIT_TARGET_STALE') && reviewMerge.includes('The original person changed after this review was created.'), 'A stale edit review must refresh and remain pending rather than overwrite a newer source record.');

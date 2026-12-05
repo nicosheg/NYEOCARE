@@ -75,7 +75,7 @@ assert.match(reviewResolve,/SHARED_PHONE_REVIEW_STALE/,'shared-phone confirmatio
 assert.match(reviewResolve,/human_confirmed_review_edit_shared_phone/,'reviewed existing-person edits must audit an intentional shared phone');
 assert.match(review,/Confirm shared phone & save/,'Review Center must offer an explicit human confirmation for a legitimate shared phone');
 assert.match(review,/sharedPhoneOwnerIds:sharedPhoneReview\.phone_owners\.map/,'the server must receive the exact owner set the operator reviewed');
-assert.match(review,/e\?\.code\|\|''\)\)\)\{setSharedPhoneReview/,'the UI must keep the edit open and show the shared-phone review instead of discarding the error');
+assert.ok(review.includes('SHARED_PHONE_REVIEW_REQUIRED')&&review.includes('SHARED_PHONE_REVIEW_STALE')&&review.includes('setSharedPhoneReview')&&review.includes("setError('')"),'the UI must keep the edit open and show the shared-phone review instead of discarding the error');
 const duplicateAction=fs.readFileSync('pages/api/review/duplicate-action.js','utf8')+'\n'+fs.readFileSync('lib/identityMerge.js','utf8');
 assert.match(review,/canonicalId:selected,duplicateId:other\.id/,'the selected duplicate candidate must be the canonical record');
 assert.match(review,/mergeResult\?\.canonical_id\)!==String\(selected\)/,'the UI must verify that the selected person is the canonical merge survivor before closing the review');

@@ -54,7 +54,7 @@ assert.ok(
   mutationEngine.includes(`const nonActiveCandidateExpr="(p.status='inactive' OR ("+mergedArchiveExpr+" AND "+phoneMatchExpr+"))";`),
   'normal archived records are removals and must be excluded; merged archives are eligible only with a phone collision'
 );
-assert.ok(mutationEngine.includes('" AND "+nonActiveCandidateExpr+" "),'the archived/inactive lifecycle predicate must be applied to the canonical query');
+assert.ok(mutationEngine.includes('" AND "+nonActiveCandidateExpr+" "'),'the archived/inactive lifecycle predicate must be applied to the canonical query');
 assert.ok(!mutationEngine.includes('" AND (NOT "+mergedArchiveExpr+" OR ("+phoneMatchExpr+")) "'),'the old predicate that admitted every non-merged archived record must stay retired');
 assert.ok(mutationEngine.includes(`FROM people p WHERE p.organization_id=$1 AND p.status IN ('inactive','archived')`),'the historical-status scan must apply the non-active eligibility gate below');
 assert.match(mutationEngine, /const scopedRows=filterRowsToOrganization\(result\.rows,organizationId\)/);

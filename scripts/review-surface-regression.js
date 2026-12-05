@@ -34,7 +34,7 @@ const openStart=review.indexOf('function open(item){');
 const closeStart=review.indexOf(' function close()',openStart);
 assert.ok(openStart>=0&&closeStart>openStart,'Review detail opener must exist');
 const openBody=review.slice(openStart,closeStart);
-assert.ok(openBody.includes('setActive(item)'),'opening a review should only open its detail');
+assert.ok(openBody.includes('setActive(currentItem)'),'opening a review should only open its sanitized detail state');
 assert.doesNotMatch(openBody,/api\(|setItems\(/,'opening a review must not resolve/remove it');
 assert.match(review,/action:'refresh'/,'opening an identity review must trigger a separate non-resolving server revalidation');
 assert.match(review,/identityRefreshStatus==='checking'/,'identity decisions must wait while current matches are checked');

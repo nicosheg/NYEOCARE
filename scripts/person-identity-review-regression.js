@@ -14,6 +14,7 @@ const attendanceUi = read('components/AttendanceModal.js');
 const capabilityRegistry = read('lib/aria/capabilityRegistry.js');
 const validation = read('lib/scanValidation.js');
 const decisionPanel = read('components/PeopleEditIdentityDecision.js');
+const reviewTab = read('components/ReviewCenterTab.js');
 
 assert.ok(api.includes('normalizeDisplayName(rawName)') && api.includes('identityNameKey(display_name||rawName)'), 'Person creation must normalize names and strip honorifics before identity comparison.');
 assert.ok(validation.includes("replace(/^\\s*\\d+[\\.\\)]\\s*/,'')"), 'Leading printed row numbers should be stripped from identity comparison.');

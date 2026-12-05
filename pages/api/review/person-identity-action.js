@@ -75,6 +75,25 @@ async function currentCandidates(db,orgId,proposal,excludePersonId=null){
 }
 function sortedIds(values){return [...new Set((Array.isArray(values)?values:[]).map(String))].sort()}
 function sameIds(a,b){const x=sortedIds(a),y=sortedIds(b);return x.length===y.length&&x.every((v,i)=>v===y[i])}
+function candidateFingerprint(candidate){
+  return {
+    id:String(candidate?.id||''),
+    name:normalizeDisplayName(candidate?.display_name||candidate?.name||'').core.toLowerCase(),
+    phones:normalizePhoneList(candidate,{limit:4}).sort(),
+    status:String(candidate?.status||''),
+    type:String(candidate?.type||''),
+    name_match:candidate?.name_match===true,
+    phone_match:candidate?.phone_match===true,
+    similar_name:candidate?.similar_name===true
+  };
+}
+function sameCandidateSnapshot(row,candidates){
+  const previous=Array.isArray(row?.match_evidence?.matches)?row.match_evidence.matches:[];
+  const next=Array.isArray(candidates)?candidates:[];
+  const fingerprint=values=>values.map(candidateFingerprint).sort((a,b)=>a.id.localeCompare(b.id));
+  return sameIds(row?.candidate_person_ids,next.map(candidate=>candidate.id))&&
+    JSON.stringify(fingerprint(previous))===JSON.stringify(fingerprint(next));
+}
 function identityEvidence(row,candidates,proposal,actorId,action,canonicalId=null){
   return {
     review_id:String(row.id),source:row.source||'manual_create',action,actor_id:actorId,
@@ -85,7 +104,19 @@ function identityEvidence(row,candidates,proposal,actorId,action,canonicalId=nul
 }
 async function savePendingDraft(db,{row,orgId,actorId,proposal,candidates}){
   const hash=personIdentityPayloadHash(proposal);
-  const evidence={code:'PERSON_IDENTITY_REVIEW_REQUIRED',review_reasons:candidates.map(c=>c.phone_match?'phone_already_used':c.name_match?'same_normalized_name':'similar_name'),matches:candidates};
+  const previousEvidence=row.match_evidence&&typeof row.match_evidence==='object'?row.match_evidence:{};
+  const originalMatches=Array.isArray(previousEvidence.original_matches)?previousEvidence.original_matches:(Array.isArray(previousEvidence.matches)?previousEvidence.matches:[]);
+  const originalReasons=Array.isArray(previousEvidence.original_review_reasons)?previousEvidence.original_review_reasons:(Array.isArray(previousEvidence.review_reasons)?previousEvidence.review_reasons:[]);
+  const evidence={
+    ...previousEvidence,
+    code:'PERSON_IDENTITY_REVIEW_REQUIRED',
+    original_matches:originalMatches,
+    original_review_reasons:originalReasons,
+    review_reasons:candidates.map(c=>c.phone_match?'phone_already_used':c.name_match?'same_normalized_name':'similar_name'),
+    matches:candidates,
+    current_candidate_count:candidates.length,
+    last_revalidated_at:new Date().toISOString()
+  };
   const update=await db.query(
     `UPDATE public.person_identity_review_items
      SET proposed_payload=$3::jsonb,payload_hash=$4,candidate_person_ids=$5::jsonb,
@@ -153,7 +184,7 @@ export default withOrg(async function handler(req,res){
   if(req.method!=='POST'){res.setHeader('Allow','POST');return res.status(405).json({error:'Method not allowed'})}
   if(!operatorRoles.includes(String(req.user?.role||'').toLowerCase()))return res.status(403).json({error:'Authorized organization operator permissions required.'});
   const {id,action,canonicalId}=req.body||{};
-  if(!id||!['merge','keep_separate','edit'].includes(action))return res.status(400).json({error:'Invalid identity review action.'});
+  if(!id||!['merge','keep_separate','edit','refresh'].includes(action))return res.status(400).json({error:'Invalid identity review action.'});
   const db=await pool.connect();
   let finished=false,eventData=null;
   try{
@@ -205,14 +236,18 @@ export default withOrg(async function handler(req,res){
         });
       }
     }
-    const persistedIds=Array.isArray(found.candidate_person_ids)?found.candidate_person_ids.map(String):[];
-    const freshIds=candidates.map(c=>String(c.id));
+    if(action==='refresh'){
+      const changed=!sameCandidateSnapshot(found,candidates);
+      if(changed)await savePendingDraft(db,{row:found,orgId:req.org.id,actorId:req.user.id,proposal,candidates});
+      await db.query('COMMIT');finished=true;
+      return res.status(200).json({ok:true,verified:true,persisted:true,review_status:'pending',review_id:found.id,candidates,candidates_changed:changed});
+    }
     if(action==='edit'){
       const saved=await savePendingDraft(db,{row:found,orgId:req.org.id,actorId:req.user.id,proposal,candidates});
       await db.query('COMMIT');finished=true;
       return res.status(200).json({ok:true,verified:true,persisted:true,review_status:'pending',review_id:found.id,payload_hash:saved.payload_hash});
     }
-    if(!sameIds(persistedIds,freshIds)){
+    if(!sameCandidateSnapshot(found,candidates)){
       await savePendingDraft(db,{row:found,orgId:req.org.id,actorId:req.user.id,proposal,candidates});
       await db.query('COMMIT');finished=true;
       return res.status(409).json({error:'The possible matches changed while this review was open. The review remains pending with updated candidates; inspect it again before deciding.',code:'PERSON_IDENTITY_REVIEW_STALE',review_id:found.id,review_status:'pending',candidates});

@@ -36,7 +36,7 @@ export default function ReviewCenterTab({modal=false,onClose,initialReviewId=''}
     const candidates=result.candidates;
     setActive(previous=>previous&&String(previous.source_review_id||previous.id||'').replace(/^identity:/,'')===reviewId?{...previous,candidates}:previous);
     setItems(previous=>previous.map(entry=>String(entry.source_review_id||entry.id||'').replace(/^identity:/,'')===reviewId?{...entry,candidates}:entry));
-    setSelected(previous=>candidates.some(candidate=>String(candidate.id)===String(previous))?previous:null);
+    setSelected(previous=>candidates.some(candidate=>String(candidate.id)===String(previous)&&String(candidate.status||'').toLowerCase()==='active')?previous:null);
     setIdentityRefreshStatus('ready');
     setError('');
    })

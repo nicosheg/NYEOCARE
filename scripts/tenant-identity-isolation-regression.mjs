@@ -49,8 +49,16 @@ assert.match(peopleApi, /findIdentityCandidates\(orgId,incomingNameKey,phone,cli
 assert.match(peopleApi, /async function duplicatePhone\(orgId,phone,excludeId=null,db=pool\)/);
 assert.match(peopleApi, /SELECT id,organization_id,display_name,phone FROM people/);
 assert.match(peopleApi, /return filterRowsToOrganization\(q\.rows,orgId\)\[0\]\|\|null/);
-assert.match(mutationEngine, /FROM people p WHERE p\.organization_id=\$1 AND p\.status='active'/);
-assert.match(mutationEngine, /FROM people p WHERE p\.organization_id=\$1 AND p\.status IN \('inactive','archived'\)/);
+assert.ok(mutationEngine.includes("FROM people p WHERE p.organization_id=$1 AND p.status='active'"),'the active identity candidate query must remain tenant-scoped');
+const nonActiveCandidatePredicate = '" AND "+nonActiveCandidateExpr+" "';
+const oldArchivedCandidatePredicate = '" AND (NOT "+mergedArchiveExpr+" OR ("+phoneMatchExpr+")) "';
+assert.ok(
+  mutationEngine.includes(`const nonActiveCandidateExpr="(p.status='inactive' OR ("+mergedArchiveExpr+" AND "+phoneMatchExpr+"))";`),
+  'normal archived records are removals and must be excluded; merged archives are eligible only with a phone collision'
+);
+assert.ok(mutationEngine.includes(nonActiveCandidatePredicate),'the archived/inactive lifecycle predicate must be applied to the canonical query');
+assert.ok(!mutationEngine.includes(oldArchivedCandidatePredicate),'the old predicate that admitted every non-merged archived record must stay retired');
+assert.ok(mutationEngine.includes(`FROM people p WHERE p.organization_id=$1 AND p.status IN ('inactive','archived')`),'the historical-status scan must apply the non-active eligibility gate below');
 assert.match(mutationEngine, /const scopedRows=filterRowsToOrganization\(result\.rows,organizationId\)/);
 assert.ok(mutationEngine.includes("organization_id:String(row.organization_id)"), 'Every identity candidate must preserve its source organization ID.');
 assert.ok(peopleApi.includes('filterRowsToOrganization(rawCandidates,orgId)'), 'The People API must reject foreign-tenant candidates again at its response boundary.');

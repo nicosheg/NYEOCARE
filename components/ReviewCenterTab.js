@@ -116,13 +116,22 @@ export default function ReviewCenterTab({modal=false,onClose,initialReviewId=''}
     setError('');
    }else if(e?.code==='PERSON_IDENTITY_REVIEW_STALE'&&active?.kind==='person_identity_review'){
     const refreshedCandidates=Array.isArray(e.data?.candidates)?e.data.candidates:[];
+    const refreshedState=e.data?.identity_state||(refreshedCandidates.length?'needs_identity_decision':'ready_to_add');
+    const refreshedFields={
+     candidates:refreshedCandidates,identity_state:refreshedState,
+     review_reasons:Array.isArray(e.data?.review_reasons)?e.data.review_reasons:[],
+     duplicate_evidence:Array.isArray(e.data?.duplicate_evidence)?e.data.duplicate_evidence:[],
+     historical_review_reasons:Array.isArray(e.data?.historical_review_reasons)?e.data.historical_review_reasons:[],
+     historical_candidates:Array.isArray(e.data?.historical_candidates)?e.data.historical_candidates:[]
+    };
     const staleReviewId=String(active.source_review_id||active.id||'').replace(/^identity:/,'');
-    setActive(current=>current&&String(current.source_review_id||current.id||'').replace(/^identity:/,'')===staleReviewId?{...current,candidates:refreshedCandidates}:current);
+    setActive(current=>current&&String(current.source_review_id||current.id||'').replace(/^identity:/,'')===staleReviewId?{...current,...refreshedFields}:current);
+    setItems(previous=>previous.map(entry=>String(entry.source_review_id||entry.id||'').replace(/^identity:/,'')===staleReviewId?{...entry,...refreshedFields}:entry));
     setSelected(null);
     setSharedPhoneReview(null);
     setError(refreshedCandidates.length
-     ?'The possible matches changed while this review was open. The current candidates have been refreshed. Compare them again before deciding.'
-     :'The previous match is no longer a valid duplicate candidate. The review is still pending. Check the proposed details, then choose “Keep separate and add person” if this is genuinely a different person.');
+     ?'The possible matches changed while this review was open. The current candidates are now shown. Compare them again before deciding.'
+     :'No current duplicate remains. This proposal now belongs in New additions and is still waiting for your explicit Add decision.');
     await load({silent:true});
    }else if(e?.code==='IDENTITY_EDIT_TARGET_STALE'&&editIdentityReview){
     resetDetail();await load({silent:true});setError('The original person changed while you were reviewing. The pending review has been refreshed; open it again and compare the current details.');

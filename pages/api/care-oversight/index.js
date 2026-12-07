@@ -86,7 +86,13 @@ export default withAdmin(async function handler(req,res){
        AND status IN('pending','deferred','completed')`,[req.org.id,today]),
    pool.query(`SELECT
      (SELECT COUNT(*)::int FROM scan_review_items WHERE organization_id=$1 AND status='pending') scan_reviews,
-     (SELECT COUNT(*)::int FROM person_identity_review_items WHERE organization_id=$1 AND status='pending') identity_reviews`,[req.org.id]),
+     (SELECT COUNT(*)::int FROM person_identity_review_items ir
+       WHERE ir.organization_id=$1 AND ir.status='pending'
+         AND (ir.source='people_edit_identity_review' OR EXISTS(
+           SELECT 1 FROM jsonb_array_elements_text(ir.candidate_person_ids) AS candidate_id(id)
+           JOIN people p ON p.id=candidate_id.id::uuid AND p.organization_id=ir.organization_id
+           WHERE COALESCE(p.status,'active')<>'archived'
+         ))) identity_reviews`,[req.org.id]),
    pool.query(`WITH work AS(
      SELECT assigned_user_id,
        COUNT(*) FILTER (WHERE status='completed' AND task_kind IN('follow_up','action','scan_review'))::int completed_count,

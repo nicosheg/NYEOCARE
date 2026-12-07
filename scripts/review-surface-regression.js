@@ -101,7 +101,7 @@ assert.match(mutationEngine,/source:'people_edit_identity_review'/,'People edit 
 assert.match(mutationEngine,/await client\.query\('COMMIT'\)[\s\S]*review_status:'pending'/,'the review must commit before the edit API returns its conflict');
 assert.match(mutationEngine,/if\(!error\?\.committed\)await client\.query\('ROLLBACK'\)/,'a committed pending review must not be rolled back by the error handler');
 assert.match(peopleApi,/review_id:String\(err\.review_id\)/,'the People API must return the durable review identifier');
-assert.match(reviewApi,/source_person_id:row\.source==='people_edit_identity_review'/,'Review Center must identify the edited source record');
+assert.match(reviewApi,/source_person_id:isPeopleEdit\?/,'Review Center must identify the edited source record from the canonical source or request context.');
 assert.match(identityAction,/currentCandidates\(db,req\.org\.id,proposal,editTargetId\)/,'candidate matching must exclude the original edited person');
 assert.match(identityAction,/await mergePeople\(db,req\.org\.id,String\(canonicalId\),String\(editTargetId\)/,'same-person resolution must merge the edited record into the selected survivor');
 assert.match(identityAction,/proposedPhones:retainedPhones/,'different-person resolution must retain the original record and record its separate-person pair decisions');
@@ -119,4 +119,13 @@ assert.match(people,/router\.push\('\/people\?review=1&review_id=/,'People must 
 assert.match(person,/r\.push\(\x60\/people\?review=1&review_id=/,'Person Journey must deep-link to the exact pending Review Center item');
 assert.doesNotMatch(person,/href=\{\x60\/person\/\$\{candidate\.id\}\x60\}/,'Journey candidate navigation must not replace the review decision');
 
+assert.match(reviewApi,/identity_state:readyToAdd\?'ready_to_add'/,'identity reviews with no eligible current candidates must be classified as ready-to-add proposals.');
+assert.match(reviewApi,/historical_review_reasons:readyToAdd\?historicalReasons:\[\]/,'the original duplicate trigger must remain historical evidence, not a current duplicate reason.');
+assert.match(review,/title:'New additions'/,'the Review Center must give no-match proposals a dedicated New additions group.');
+assert.match(review,/filter:x=>isReadyAdditionItem\(x\)/,'only proposals with no current eligible matches should appear in New additions.');
+assert.match(review,/filter:x=>x\.kind==='database_duplicate'\|\|\(x\.kind==='person_identity_review'&&!isReadyAdditionItem\(x\)\)/,'the Duplicates group must exclude ready-to-add proposals.');
+assert.match(review,/readyNewAddition\?s\.primary:s\.secondary/,'a no-match proposal must use a clear primary Add action.');
+assert.match(review,/!readyNewAddition&&<button type="button" style=\{s\.primary\} onClick=\{\(\)=>save\('merge'\)\}/,'a no-match proposal must not offer a merge action.');
+assert.match(review,/Original trigger · historical only/,'old name-only evidence must be displayed as historical context only.');
+assert.match(identityAction,/identity_state:identityState/,'a concurrent stale-match refresh must return the current addition-versus-duplicate state.');
 console.log('NYEOCARE review queue persistence and edit-verification regression checks passed.');

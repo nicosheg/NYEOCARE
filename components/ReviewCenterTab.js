@@ -87,6 +87,12 @@ export default function ReviewCenterTab({modal=false,onClose,initialReviewId=''}
      email:draftEmail,birthday:draftBirthday,type:draftType
     })});
     if(decision==='edit'){
+     if(result?.verified===true&&result?.persisted===true&&result?.review_status==='resolved'&&result?.resolution==='no_current_identity_conflict'){
+      setItems(prev=>prev.filter(item=>String(item.source_review_id||'')!==reviewId&&String(item.id)!==String(active.id)));
+      finish();await load({silent:true});
+      setError('The identity conflict disappeared while you were editing. No person was created; retry the entry from its normal People, Attendance, or ARIA screen.');
+      return;
+     }
      if(result?.verified!==true||result?.persisted!==true||result?.review_status!=='pending')throw Error('The edited details were not verified. This review remains pending; no information was cleared.');
      refreshPeopleAfterReview('review-person-identity-draft-edit',{reviewId});
      setItems(prev=>prev.map(item=>String(item.source_review_id||'')===reviewId?{...item,name,phone:phone||null,phones:[phone,phone2].filter(Boolean),email:draftEmail||null,birthday:draftBirthday||null,type:draftType}:item));

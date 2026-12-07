@@ -63,15 +63,15 @@ export default withOrg(async function handler(req,res){
     };
     const proposalHash=personIdentityPayloadHash(proposal);
     const pendingReview=(await client.query(
-      `SELECT id,payload_hash FROM public.person_identity_review_items
+      `SELECT id,payload_hash,request_payload_hash FROM public.person_identity_review_items
        WHERE organization_id=$1 AND client_request_id=$2 AND status='pending' LIMIT 1 FOR UPDATE`,
       [orgId,durableRequestId]
     )).rows[0];
-    if(pendingReview&&pendingReview.payload_hash!==proposalHash){
+    if(pendingReview&&pendingReview.request_payload_hash!==proposalHash){
       await client.query('ROLLBACK');
       return res.status(409).json({
-        error:'This visitor is already awaiting a decision in Review Center. Continue that review so the corrected details are not overwritten.',
-        code:'PERSON_IDENTITY_REVIEW_IN_PROGRESS',review_id:pendingReview.id,request_id:req.nyeoRequestId||null
+        error:'This visitor request ID was already used for different details. Start a new visitor entry.',
+        code:'PERSON_CREATE_REQUEST_ID_REUSED',review_id:pendingReview.id,request_id:req.nyeoRequestId||null
       });
     }
     const priorRequest=(await client.query(

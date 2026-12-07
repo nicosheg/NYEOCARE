@@ -63,15 +63,15 @@ export default withOrg(async function handler(req,res){
     };
     const proposalHash=personIdentityPayloadHash(proposal);
     const pendingReview=(await client.query(
-      `SELECT id,payload_hash FROM public.person_identity_review_items
+      `SELECT id,payload_hash,request_payload_hash FROM public.person_identity_review_items
        WHERE organization_id=$1 AND client_request_id=$2 AND status='pending' LIMIT 1 FOR UPDATE`,
       [orgId,durableRequestId]
     )).rows[0];
-    if(pendingReview&&pendingReview.payload_hash!==proposalHash){
+    if(pendingReview&&pendingReview.request_payload_hash!==proposalHash){
       await client.query('ROLLBACK');
       return res.status(409).json({
-        error:'This visitor is already awaiting a decision in Review Center. Continue that review so the corrected details are not overwritten.',
-        code:'PERSON_IDENTITY_REVIEW_IN_PROGRESS',review_id:pendingReview.id,request_id:req.nyeoRequestId||null
+        error:'This visitor request ID was already used for different details. Start a new visitor entry.',
+        code:'PERSON_CREATE_REQUEST_ID_REUSED',review_id:pendingReview.id,request_id:req.nyeoRequestId||null
       });
     }
     const priorRequest=(await client.query(
@@ -136,10 +136,17 @@ export default withOrg(async function handler(req,res){
         type:candidate.type||null,status:candidate.status||null,
         name_match:candidate.name_match===true,phone_match:candidate.phone_match===true,similar_name:candidate.similar_name===true
       }));
+      if(pendingReview&&pendingReview.payload_hash!==proposalHash&&candidates.length){
+        await client.query('ROLLBACK');
+        return res.status(409).json({
+          error:'This visitor proposal was edited in Review Center. Open the pending review so the latest proposed details are not overwritten.',
+          code:'PERSON_IDENTITY_REVIEW_IN_PROGRESS',review_id:pendingReview.id,request_id:req.nyeoRequestId||null
+        });
+      }
       const reviewedIds=Array.isArray(identityReview?.candidate_ids)?[...new Set(identityReview.candidate_ids.map(value=>String(value)))].sort():[];
       const currentIds=candidatePayload.map(candidate=>candidate.id).sort();
       const changed=reviewedIds.length!==currentIds.length||reviewedIds.some((value,index)=>value!==currentIds[index]);
-      if((candidates.length&&(identityReview?.confirmed!==true||changed))||(!candidates.length&&identityReview?.confirmed===true&&reviewedIds.length)){
+      if(candidates.length&&(identityReview?.confirmed!==true||changed)){
         const code=identityReview?.confirmed===true?'PERSON_IDENTITY_REVIEW_STALE':exactIdentity?'DUPLICATE_IDENTITY_NOT_DISTINCT':'PERSON_IDENTITY_REVIEW_REQUIRED';
         const review=await persistPersonIdentityReview(client,{
           organizationId:orgId,actorId:userId,clientRequestId:durableRequestKey,payloadHash:proposalHash,
@@ -187,9 +194,13 @@ export default withOrg(async function handler(req,res){
          VALUES($1,$2,$3,$4,$5)`,
         [orgId,durableRequestId,proposalHash,person.id,userId]
       );
-      if(identityReview?.confirmed===true)await resolvePersonIdentityReviewByRequest(client,{
+      if(identityReview?.confirmed===true||candidates.length===0)await resolvePersonIdentityReviewByRequest(client,{
         organizationId:orgId,clientRequestId:durableRequestKey,payloadHash:proposalHash,actorId:userId,personId:person.id,
-        action:'keep_separate',metadata:{source:'attendance_add_visitor_confirmation',session_id:sessionId,candidate_ids:currentIds}
+        action:identityReview?.confirmed===true&&candidates.length?'keep_separate':'no_current_identity_conflict',
+        metadata:{
+          source:identityReview?.confirmed===true&&candidates.length?'attendance_add_visitor_confirmation':'attendance_add_visitor_no_current_identity_conflict',
+          session_id:sessionId,candidate_ids:currentIds,previous_candidate_ids:reviewedIds
+        }
       });
     }
 

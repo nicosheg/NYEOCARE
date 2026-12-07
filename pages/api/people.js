@@ -193,17 +193,18 @@ if(req.method==='POST'){
     [orgId,requestId]
    )).rows[0]||null;
   }
+  let pendingReview=null;
   if(!prior&&requestId){
-   const pendingReview=(await client.query(
-    `SELECT id,payload_hash FROM public.person_identity_review_items
-     WHERE organization_id=$1 AND client_request_id=$2 AND status='pending' LIMIT 1`,
+   pendingReview=(await client.query(
+    `SELECT id,payload_hash,request_payload_hash FROM public.person_identity_review_items
+     WHERE organization_id=$1 AND client_request_id=$2 AND status='pending' LIMIT 1 FOR UPDATE`,
     [orgId,requestId]
-   )).rows[0];
-   if(pendingReview&&pendingReview.payload_hash!==payloadHash){
+   )).rows[0]||null;
+   if(pendingReview&&pendingReview.request_payload_hash!==payloadHash){
     await client.query('ROLLBACK');
     return res.status(409).json({
-     error:'This person is already awaiting an identity decision. Continue in Review Center so the reviewed details are not overwritten.',
-     code:'PERSON_IDENTITY_REVIEW_IN_PROGRESS',review_id:pendingReview.id,request_id:req.nyeoRequestId||null
+     error:'This creation request ID was already used for different person details. Start a new People creation request.',
+     code:'PERSON_CREATE_REQUEST_ID_REUSED',review_id:pendingReview.id,request_id:req.nyeoRequestId||null
     });
    }
   }
@@ -233,6 +234,13 @@ if(req.method==='POST'){
    const reviewCandidateIds=Array.isArray(review?.candidate_ids)?[...new Set(review.candidate_ids.map(v=>String(v)))].sort():[];
    const currentCandidateIds=candidatePayload.map(row=>row.id).sort();
    const exactIdentity=candidatePayload.find(row=>row.name_match&&row.phone_match);
+   if(pendingReview&&pendingReview.payload_hash!==payloadHash&&candidates.length){
+    await client.query('ROLLBACK');
+    return res.status(409).json({
+     error:'This proposal was edited in Review Center. Open the pending review so the latest details are not overwritten.',
+     code:'PERSON_IDENTITY_REVIEW_IN_PROGRESS',review_id:pendingReview.id,request_id:req.nyeoRequestId||null
+    });
+   }
    const candidatesChanged=reviewCandidateIds.length!==currentCandidateIds.length||reviewCandidateIds.some((value,index)=>value!==currentCandidateIds[index]);
    const proposedPayload={
     first_name,last_name,display_name,full_name:display_name,
@@ -241,7 +249,7 @@ if(req.method==='POST'){
     email,birthday,type,
     ...(attendanceGroup?{attendance_group:attendanceGroup}:{})
    };
-   if((candidates.length&&(review?.confirmed!==true||candidatesChanged))||(!candidates.length&&review?.confirmed===true&&reviewCandidateIds.length)){
+   if(candidates.length&&(review?.confirmed!==true||candidatesChanged)){
     const code=review?.confirmed===true?'PERSON_IDENTITY_REVIEW_STALE':exactIdentity?'DUPLICATE_IDENTITY_NOT_DISTINCT':'PERSON_IDENTITY_REVIEW_REQUIRED';
     let durable;
     try{
@@ -308,10 +316,14 @@ if(req.method==='POST'){
      [orgId,requestId,payloadHash,person.id,req.user.id]
     );
    }
-   if(review?.confirmed===true&&requestId){
+   if(requestId&&(review?.confirmed===true||candidates.length===0)){
     await resolvePersonIdentityReviewByRequest(client,{
      organizationId:orgId,clientRequestId:requestId,payloadHash,actorId:req.user.id,personId:person.id,
-     action:'keep_separate',metadata:{source:'people_create_confirmation',candidate_ids:currentCandidateIds}
+     action:review?.confirmed===true&&candidates.length?'keep_separate':'no_current_identity_conflict',
+     metadata:{
+      source:review?.confirmed===true&&candidates.length?'people_create_confirmation':'people_create_no_current_identity_conflict',
+      candidate_ids:currentCandidateIds,previous_candidate_ids:reviewCandidateIds
+     }
     });
    }
   }

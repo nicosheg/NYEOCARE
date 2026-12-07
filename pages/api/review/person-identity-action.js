@@ -270,6 +270,15 @@ export default withOrg(async function handler(req,res){
         identity_state:identityState,review_reasons:currentReasons,duplicate_evidence:currentReasons
       });
     }
+    if(!editTargetId&&!candidates.length&&action!=='edit'){
+      await retireNoCandidateCreationReview(db,{row:found,orgId:req.org.id,actorId:req.user.id});
+      await db.query('COMMIT');finished=true;
+      return res.status(409).json({
+        error:'No current identity match remains. This review is closed; retry the original creation action from its normal screen.',
+        code:'PERSON_IDENTITY_REVIEW_NO_LONGER_REQUIRED',review_id:found.id,review_status:'resolved',
+        verified:true,persisted:true,resolution:'no_current_identity_conflict',candidates:[]
+      });
+    }
     if(action==='edit'){
       const saved=await savePendingDraft(db,{row:found,orgId:req.org.id,actorId:req.user.id,proposal,candidates});
       if(!editTargetId&&!candidates.length){

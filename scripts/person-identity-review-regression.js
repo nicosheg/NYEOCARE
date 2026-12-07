@@ -95,12 +95,12 @@ assert.ok(identityReviewQueue.includes('person_identity_review_items') && identi
 assert.ok(bulkCreateApi.includes('persistPersonIdentityReview') && attendanceVisitorApi.includes('persistPersonIdentityReview') && mutation.includes('persistPersonIdentityReview'), 'Bulk add, attendance visitor creation, and ARIA direct creation must use durable review persistence too.');
 assert.ok(duplicateDetector.includes("['keep_separate','not_duplicate'].includes(x.decision)"), 'Human-confirmed not-duplicate decisions must stop repeat duplicate suggestions.');
 const reviewMerge=read('pages/api/review/person-identity-action.js');
-assert.ok(reviewTab.includes(`e?.code==='PERSON_IDENTITY_REVIEW_STALE'&&active?.kind==='person_identity_review'`) &&
+assert.ok(reviewTab.includes("['PERSON_IDENTITY_REVIEW_STALE','PERSON_IDENTITY_REVIEW_NO_LONGER_REQUIRED']") &&
   reviewTab.includes('const refreshedCandidates=Array.isArray(e.data?.candidates)?e.data.candidates:[]') &&
   reviewTab.includes('candidates:refreshedCandidates') &&
   reviewTab.includes('setSelected(null)') &&
   reviewTab.includes('await load({silent:true})'),
-  'a stale identity review must refresh its live candidate set in the open detail view without resolving or dismissing the pending proposal');
+  'a stale identity review must refresh current candidates or close when its conflict no longer exists');
 assert.ok(identityReviewApi.includes('resolvePersonIdentityReviewWithoutConflict') &&
   identityReviewApi.includes('findIdentityCandidates') &&
   identityReviewApi.includes('if(!candidates.length){') &&

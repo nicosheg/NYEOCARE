@@ -243,7 +243,7 @@ export default withOrg(async function handler(req, res) {
         item.candidate=null;
         continue;
       }
-      if((matches.length&&(review?.confirmed!==true||expectedIds.length!==currentIds.length||expectedIds.some((value,index)=>value!==currentIds[index])))||(!matches.length&&review?.confirmed===true&&expectedIds.length)){
+      if(matches.length&&(review?.confirmed!==true||expectedIds.length!==currentIds.length||expectedIds.some((value,index)=>value!==currentIds[index]))){
         item.outcome.status='needs_review';
         item.outcome.identity_review_required=true;
         item.outcome.reason=review?.confirmed===true?'Possible matches changed while this row was being reviewed. Review the refreshed candidates before saving.':exact?'The same normalized name and phone already exist. Confirm whether this is the same person or a genuinely separate person.':'Possible identity matches require human review before this row can be saved.';
@@ -290,9 +290,14 @@ export default withOrg(async function handler(req, res) {
              VALUES($1,$2,$3,$4,$5)`,
             [organizationId,input.review_request_id,input.payload_hash,person.id,req.user.id]
           );
-          if(input.identity_review?.confirmed===true)await resolvePersonIdentityReviewByRequest(client,{
+          if(input.identity_review?.confirmed===true||!(input.identity_candidates||[]).length)await resolvePersonIdentityReviewByRequest(client,{
             organizationId,clientRequestId:input.review_request_id,payloadHash:input.payload_hash,actorId:req.user.id,personId:person.id,
-            action:'keep_separate',metadata:{source:'bulk_create_confirmation',candidate_ids:(input.identity_candidates||[]).map(candidate=>String(candidate.id))}
+            action:input.identity_review?.confirmed===true&&(input.identity_candidates||[]).length?'keep_separate':'no_current_identity_conflict',
+            metadata:{
+              source:input.identity_review?.confirmed===true&&(input.identity_candidates||[]).length?'bulk_create_confirmation':'bulk_create_no_current_identity_conflict',
+              candidate_ids:(input.identity_candidates||[]).map(candidate=>String(candidate.id)),
+              previous_candidate_ids:(input.identity_review?.candidate_ids||[]).map(String)
+            }
           });
         }
       }

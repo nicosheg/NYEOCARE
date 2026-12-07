@@ -193,12 +193,13 @@ if(req.method==='POST'){
     [orgId,requestId]
    )).rows[0]||null;
   }
+  let pendingReview=null;
   if(!prior&&requestId){
-   const pendingReview=(await client.query(
+   pendingReview=(await client.query(
     `SELECT id,payload_hash,request_payload_hash FROM public.person_identity_review_items
-     WHERE organization_id=$1 AND client_request_id=$2 AND status='pending' LIMIT 1`,
+     WHERE organization_id=$1 AND client_request_id=$2 AND status='pending' LIMIT 1 FOR UPDATE`,
     [orgId,requestId]
-   )).rows[0];
+   )).rows[0]||null;
    if(pendingReview&&pendingReview.request_payload_hash!==payloadHash){
     await client.query('ROLLBACK');
     return res.status(409).json({
@@ -233,6 +234,13 @@ if(req.method==='POST'){
    const reviewCandidateIds=Array.isArray(review?.candidate_ids)?[...new Set(review.candidate_ids.map(v=>String(v)))].sort():[];
    const currentCandidateIds=candidatePayload.map(row=>row.id).sort();
    const exactIdentity=candidatePayload.find(row=>row.name_match&&row.phone_match);
+   if(pendingReview&&pendingReview.payload_hash!==payloadHash&&candidates.length){
+    await client.query('ROLLBACK');
+    return res.status(409).json({
+     error:'This proposal was edited in Review Center. Open the pending review so the latest details are not overwritten.',
+     code:'PERSON_IDENTITY_REVIEW_IN_PROGRESS',review_id:pendingReview.id,request_id:req.nyeoRequestId||null
+    });
+   }
    const candidatesChanged=reviewCandidateIds.length!==currentCandidateIds.length||reviewCandidateIds.some((value,index)=>value!==currentCandidateIds[index]);
    const proposedPayload={
     first_name,last_name,display_name,full_name:display_name,

@@ -45,6 +45,7 @@ export default function ReviewCenterTab({modal=false,onClose,initialReviewId=''}
     };
     setActive(previous=>previous&&String(previous.source_review_id||previous.id||'').replace(/^identity:/,'')===reviewId?{...previous,...refreshedFields}:previous);
     setItems(previous=>previous.map(entry=>String(entry.source_review_id||entry.id||'').replace(/^identity:/,'')===reviewId?{...entry,...refreshedFields}:entry));
+    setActiveGroup(currentGroup=>refreshedState==='ready_to_add'?'additions':currentGroup==='additions'?'duplicates':currentGroup);
     setSelected(previous=>candidates.some(candidate=>String(candidate.id)===String(previous)&&String(candidate.status||'').toLowerCase()==='active')?previous:null);
     setIdentityRefreshStatus('ready');
     setError('');
@@ -127,6 +128,7 @@ export default function ReviewCenterTab({modal=false,onClose,initialReviewId=''}
     const staleReviewId=String(active.source_review_id||active.id||'').replace(/^identity:/,'');
     setActive(current=>current&&String(current.source_review_id||current.id||'').replace(/^identity:/,'')===staleReviewId?{...current,...refreshedFields}:current);
     setItems(previous=>previous.map(entry=>String(entry.source_review_id||entry.id||'').replace(/^identity:/,'')===staleReviewId?{...entry,...refreshedFields}:entry));
+    setActiveGroup(currentGroup=>refreshedState==='ready_to_add'?'additions':currentGroup==='additions'?'duplicates':currentGroup);
     setSelected(null);
     setSharedPhoneReview(null);
     setError(refreshedCandidates.length

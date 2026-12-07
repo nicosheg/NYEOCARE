@@ -101,9 +101,21 @@ assert.ok(reviewTab.includes(`e?.code==='PERSON_IDENTITY_REVIEW_STALE'&&active?.
   reviewTab.includes('setSelected(null)') &&
   reviewTab.includes('await load({silent:true})'),
   'a stale identity review must refresh its live candidate set in the open detail view without resolving or dismissing the pending proposal');
-assert.ok(reviewTab.includes('The previous match is no longer a valid duplicate candidate. The review is still pending.') &&
-  reviewTab.includes('Keep separate and add person'),
-  'when an archived candidate disappears, Review Center must explain the refreshed pending state and preserve the explicit add-person decision');
+assert.ok(identityReviewApi.includes("identity_state:readyToAdd?'ready_to_add'") &&
+  identityReviewApi.includes('historical_review_reasons:readyToAdd?historicalReasons:[]') &&
+  identityReviewApi.includes('review_reasons:currentReasons'),
+  'a pending proposal with no current candidate must be represented as ready to add, while historical match evidence is kept separate from current reasons.');
+assert.ok(reviewTab.includes("title:'New additions'") &&
+  reviewTab.includes('filter:x=>isReadyAdditionItem(x)') &&
+  reviewTab.includes("identity_state!=='ready_to_add'") &&
+  reviewTab.includes('Original trigger · historical only') &&
+  reviewTab.includes('Ready to add · no current duplicate') &&
+  reviewTab.includes('Add new person'),
+  'a no-match person proposal must leave the Duplicates group, show its old trigger as historical, and offer a clear explicit Add action.');
+assert.ok(reviewMerge.includes("identityState==='ready_to_add'") &&
+  reviewMerge.includes('identity_state:identityState') &&
+  reviewMerge.includes('historical_review_reasons:identityState==='),
+  'the server must return the same ready-to-add classification when candidates change during an open review.');
 assert.ok(reviewTab.includes("result?.review_status!=='resolved'") &&
   reviewTab.includes('if(result?.verified!==true||result?.persisted!==true||result?.review_status!==\'resolved\'||!result?.person_id)'),
   'a refreshed stale review must never be removed from the queue until an explicit server-verified decision resolves it');
@@ -112,6 +124,6 @@ assert.ok(mutation.includes('updated_at:current.updated_at?new Date(current.upda
 assert.ok(reviewMerge.includes('IDENTITY_EDIT_TARGET_STALE') && reviewMerge.includes('The original person changed after this review was created.'), 'A stale edit review must refresh and remain pending rather than overwrite a newer source record.');
 assert.ok(identityReviewApi.includes("String(liveRow.status||'').toLowerCase()==='archived'") && identityReviewApi.includes('original_review_reasons'), 'The Review Center queue must hide archived or missing candidates while retaining the original evidence that triggered the pending review.');
 assert.ok(identityReviewAction.includes("action==='refresh'") && identityReviewAction.includes('sameCandidateSnapshot') && identityReviewAction.includes('original_matches') && identityReviewAction.includes('last_revalidated_at'), 'Opening a pending identity review must revalidate and persist its live candidate snapshot without erasing original evidence.');
-assert.ok(reviewTab.includes("action:'refresh'") && reviewTab.includes('identityRefreshStatus') && reviewTab.includes('Retry current-match check') && reviewTab.includes('No current identity match') && reviewTab.includes("status||'').toLowerCase()!=='archived'"), 'Review Center must hide archived candidates immediately, revalidate on open, and block decisions until current candidates are verified.');
+assert.ok(reviewTab.includes("action:'refresh'") && reviewTab.includes('identityRefreshStatus') && reviewTab.includes('Retry current-match check') && reviewTab.includes('Ready to add · no current duplicate') && reviewTab.includes("status||'').toLowerCase()!=='archived'"), 'Review Center must hide archived candidates immediately, revalidate on open, and block decisions until current candidates are verified.');
 console.log('[PERSON IDENTITY REVIEW REGRESSION]');
 console.log('PASS: honorific normalization, strict identity uniqueness, human review, shared contact evidence, edit review, account access, and profile-name synchronization.');

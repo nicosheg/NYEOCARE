@@ -101,21 +101,24 @@ assert.ok(reviewTab.includes(`e?.code==='PERSON_IDENTITY_REVIEW_STALE'&&active?.
   reviewTab.includes('setSelected(null)') &&
   reviewTab.includes('await load({silent:true})'),
   'a stale identity review must refresh its live candidate set in the open detail view without resolving or dismissing the pending proposal');
-assert.ok(identityReviewApi.includes("identity_state:readyToAdd?'ready_to_add'") &&
-  identityReviewApi.includes('historical_review_reasons:readyToAdd?historicalReasons:[]') &&
-  identityReviewApi.includes('review_reasons:currentReasons'),
-  'a pending proposal with no current candidate must be represented as ready to add, while historical match evidence is kept separate from current reasons.');
-assert.ok(reviewTab.includes("title:'New additions'") &&
-  reviewTab.includes('filter:x=>isReadyAdditionItem(x)') &&
-  reviewTab.includes("!isReadyAdditionItem(x)") &&
-  reviewTab.includes('Original trigger · historical only') &&
-  reviewTab.includes('Ready to add · no current duplicate') &&
-  reviewTab.includes('Add new person'),
-  'a no-match person proposal must leave the Duplicates group, show its old trigger as historical, and offer a clear explicit Add action.');
-assert.ok(reviewMerge.includes("identityState==='ready_to_add'") &&
-  reviewMerge.includes('identity_state:identityState') &&
-  reviewMerge.includes('historical_review_reasons:identityState==='),
-  'the server must return the same ready-to-add classification when candidates change during an open review.');
+assert.ok(identityReviewApi.includes('resolvePersonIdentityReviewWithoutConflict') &&
+  identityReviewApi.includes('findIdentityCandidates') &&
+  identityReviewApi.includes('if(!candidates.length){') &&
+  identityReviewApi.includes('continue;'),
+  'the shared queue must revalidate blocked creation proposals against current People records and retire the review when no current conflict remains.');
+assert.ok(reviewTab.includes("title:'Duplicates'") &&
+  reviewTab.includes("filter:x=>x.kind==='database_duplicate'||x.kind==='person_identity_review'") &&
+  !/New additions|ready_to_add|PERSON ADDITION|Add new person/.test(reviewTab),
+  'Review Center must keep identity conflicts in its existing Duplicates group and must not introduce a separate addition workflow.');
+assert.ok(reviewMerge.includes('retireNoCandidateCreationReview') &&
+  reviewMerge.includes("resolution:'no_current_identity_conflict'") &&
+  reviewMerge.includes("review_status:'resolved'") &&
+  reviewMerge.includes('PERSON_IDENTITY_REVIEW_NO_LONGER_REQUIRED'),
+  'a creation review with no current candidates must be system-resolved without creating a person, including when the candidate set changes during a decision.');
+assert.ok(identityReviewQueue.includes("decision->>'action'='no_current_identity_conflict'") &&
+  identityReviewQueue.includes('request_payload_hash=EXCLUDED.request_payload_hash') &&
+  identityReviewQueue.includes('resolvePersonIdentityReviewWithoutConflict'),
+  'only a system-retired review for the original unchanged create request may reopen when a real candidate reappears.');
 assert.ok(reviewTab.includes("result?.review_status!=='resolved'") &&
   reviewTab.includes('if(result?.verified!==true||result?.persisted!==true||result?.review_status!==\'resolved\'||!result?.person_id)'),
   'a refreshed stale review must never be removed from the queue until an explicit server-verified decision resolves it');
@@ -124,6 +127,12 @@ assert.ok(mutation.includes('updated_at:current.updated_at?new Date(current.upda
 assert.ok(reviewMerge.includes('IDENTITY_EDIT_TARGET_STALE') && reviewMerge.includes('The original person changed after this review was created.'), 'A stale edit review must refresh and remain pending rather than overwrite a newer source record.');
 assert.ok(identityReviewApi.includes("String(liveRow.status||'').toLowerCase()==='archived'") && identityReviewApi.includes('original_review_reasons'), 'The Review Center queue must hide archived or missing candidates while retaining the original evidence that triggered the pending review.');
 assert.ok(identityReviewAction.includes("action==='refresh'") && identityReviewAction.includes('sameCandidateSnapshot') && identityReviewAction.includes('original_matches') && identityReviewAction.includes('last_revalidated_at'), 'Opening a pending identity review must revalidate and persist its live candidate snapshot without erasing original evidence.');
-assert.ok(reviewTab.includes("action:'refresh'") && reviewTab.includes('identityRefreshStatus') && reviewTab.includes('Retry current-match check') && reviewTab.includes('Ready to add · no current duplicate') && reviewTab.includes("status||'').toLowerCase()!=='archived'"), 'Review Center must hide archived candidates immediately, revalidate on open, and block decisions until current candidates are verified.');
+assert.ok(reviewTab.includes("action:'refresh'") && reviewTab.includes('identityRefreshStatus') && reviewTab.includes('Retry current-match check') && !/ready_to_add|New additions|PERSON ADDITION|Add new person/.test(reviewTab) && reviewTab.includes("status||'').toLowerCase()!=='archived'"), 'Review Center must hide archived candidates immediately, revalidate current matches on open, and expose only genuine identity decisions.');
+assert.ok(manualIdentityGate.includes("if(candidates.length&&(review?.confirmed!==true||candidatesChanged))") &&
+  manualIdentityGate.includes("action:review?.confirmed===true&&candidates.length?'keep_separate':'no_current_identity_conflict'") &&
+  mutation.includes("if(identityCandidates.length&&(review?.confirmed!==true||changed))") &&
+  bulkCreateApi.includes("if(matches.length&&(review?.confirmed!==true||expectedIds.length!==currentIds.length") &&
+  attendanceVisitorApi.includes("if(candidates.length&&(identityReview?.confirmed!==true||changed))"),
+  'manual, bulk, attendance and ARIA creation must proceed through their normal entry points once current identity candidates disappear.');
 console.log('[PERSON IDENTITY REVIEW REGRESSION]');
 console.log('PASS: honorific normalization, strict identity uniqueness, human review, shared contact evidence, edit review, account access, and profile-name synchronization.');

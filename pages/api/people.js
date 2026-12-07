@@ -195,15 +195,15 @@ if(req.method==='POST'){
   }
   if(!prior&&requestId){
    const pendingReview=(await client.query(
-    `SELECT id,payload_hash FROM public.person_identity_review_items
+    `SELECT id,payload_hash,request_payload_hash FROM public.person_identity_review_items
      WHERE organization_id=$1 AND client_request_id=$2 AND status='pending' LIMIT 1`,
     [orgId,requestId]
    )).rows[0];
-   if(pendingReview&&pendingReview.payload_hash!==payloadHash){
+   if(pendingReview&&pendingReview.request_payload_hash!==payloadHash){
     await client.query('ROLLBACK');
     return res.status(409).json({
-     error:'This person is already awaiting an identity decision. Continue in Review Center so the reviewed details are not overwritten.',
-     code:'PERSON_IDENTITY_REVIEW_IN_PROGRESS',review_id:pendingReview.id,request_id:req.nyeoRequestId||null
+     error:'This creation request ID was already used for different person details. Start a new People creation request.',
+     code:'PERSON_CREATE_REQUEST_ID_REUSED',review_id:pendingReview.id,request_id:req.nyeoRequestId||null
     });
    }
   }

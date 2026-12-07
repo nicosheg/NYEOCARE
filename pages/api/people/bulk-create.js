@@ -218,11 +218,19 @@ export default withOrg(async function handler(req, res) {
       item.outcome.payload_hash=payloadHash;
       item.outcome.review_request_id=reviewRequestId;
       const pendingReview=(await client.query(
-        `SELECT id,payload_hash FROM public.person_identity_review_items
+        `SELECT id,payload_hash,request_payload_hash FROM public.person_identity_review_items
          WHERE organization_id=$1 AND client_request_id=$2 AND status='pending' LIMIT 1 FOR UPDATE`,
         [organizationId,reviewRequestId]
       )).rows[0];
-      if(pendingReview&&pendingReview.payload_hash!==payloadHash){
+      if(pendingReview&&pendingReview.request_payload_hash!==payloadHash){
+        item.outcome.status='needs_review';
+        item.outcome.review_id=pendingReview.id;
+        item.outcome.identity_review_required=true;
+        item.outcome.reason='This bulk-row request ID was already used for different details. Start a new bulk import instead of reusing this request.';
+        item.candidate=null;
+        continue;
+      }
+      if(pendingReview&&pendingReview.payload_hash!==payloadHash&&matches.length){
         item.outcome.status='needs_review';
         item.outcome.review_id=pendingReview.id;
         item.outcome.identity_review_required=true;

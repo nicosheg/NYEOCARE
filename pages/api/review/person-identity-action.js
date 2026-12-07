@@ -5,7 +5,7 @@ import { withOrg } from '../../../lib/apiHelpers';
 import { normalizePhone, normalizePhoneList, primaryPhone } from '../../../lib/phoneUtils';
 import { normalizeDisplayName, normalizeName } from '../../../lib/scanValidation';
 import { identityNameKey, findIdentityCandidates } from '../../../lib/aria/peopleMutationEngine';
-import { personIdentityPayloadHash } from '../../../lib/personIdentityReviewQueue';
+import { personIdentityPayloadHash, resolvePersonIdentityReviewWithoutConflict } from '../../../lib/personIdentityReviewQueue';
 import { person, phoneList, mergePeople } from '../../../lib/identityMerge';
 import { emitAriaEvent } from '../../../lib/aria/eventEmitter';
 import { directAriaEvent } from '../../../lib/aria/director';
@@ -128,6 +128,21 @@ async function savePendingDraft(db,{row,orgId,actorId,proposal,candidates}){
   if(update.rowCount!==1)throw Object.assign(new Error('This identity review is no longer pending. Reload Review Center before continuing.'),{status:409,code:'IDENTITY_REVIEW_NOT_PENDING'});
   return update.rows[0];
 }
+async function retireNoCandidateCreationReview(db,{row,orgId,actorId}){
+  const previous=row.match_evidence&&typeof row.match_evidence==='object'?row.match_evidence:{};
+  const originalMatches=Array.isArray(previous.original_matches)?previous.original_matches:(Array.isArray(previous.matches)?previous.matches:[]);
+  const originalReasons=Array.isArray(previous.original_review_reasons)?previous.original_review_reasons:(Array.isArray(previous.review_reasons)?previous.review_reasons:[]);
+  return resolvePersonIdentityReviewWithoutConflict(db,{
+    organizationId:orgId,reviewId:row.id,revalidatedBy:actorId,
+    matchEvidence:{
+      ...previous,
+      original_matches:originalMatches,
+      original_review_reasons:originalReasons,
+      matches:[],review_reasons:[],current_candidate_count:0,
+      last_revalidated_at:new Date().toISOString()
+    }
+  });
+}
 async function recordSeparatePair(db,{orgId,actorId,person,candidates,proposedPhones,reviewId}){
   for(const candidate of candidates){
     const evidence={source:'person_identity_review',review_id:String(reviewId),reason:'human_confirmed_distinct_people',actor_id:actorId,decided_at:new Date().toISOString(),incoming_person_id:String(person.id),matched_person_id:String(candidate.id)};
@@ -238,47 +253,55 @@ export default withOrg(async function handler(req,res){
     }
     if(action==='refresh'){
       const changed=!sameCandidateSnapshot(found,candidates);
+      if(!editTargetId&&!candidates.length){
+        await retireNoCandidateCreationReview(db,{row:found,orgId:req.org.id,actorId:req.user.id});
+        await db.query('COMMIT');finished=true;
+        return res.status(200).json({
+          ok:true,verified:true,persisted:true,review_status:'resolved',review_id:found.id,
+          resolution:'no_current_identity_conflict',candidates:[],identity_state:'no_current_identity_conflict'
+        });
+      }
       if(changed)await savePendingDraft(db,{row:found,orgId:req.org.id,actorId:req.user.id,proposal,candidates});
-      const historicalEvidence=found.match_evidence&&typeof found.match_evidence==='object'?found.match_evidence:{};
-      const historicalMatches=Array.isArray(historicalEvidence.original_matches)?historicalEvidence.original_matches:(Array.isArray(historicalEvidence.matches)?historicalEvidence.matches:[]);
-      const historicalReasons=Array.isArray(historicalEvidence.original_review_reasons)?historicalEvidence.original_review_reasons:(Array.isArray(historicalEvidence.review_reasons)?historicalEvidence.review_reasons:[]);
       const currentReasons=candidates.map(candidate=>candidate.phone_match?'phone_already_used':candidate.name_match?'same_normalized_name':'similar_name');
-      const identityState=editTargetId?'edit_requires_decision':candidates.length?'needs_identity_decision':'ready_to_add';
+      const identityState=editTargetId?'edit_requires_decision':'needs_identity_decision';
       await db.query('COMMIT');finished=true;
       return res.status(200).json({
         ok:true,verified:true,persisted:true,review_status:'pending',review_id:found.id,candidates,candidates_changed:changed,
-        identity_state:identityState,review_reasons:currentReasons,duplicate_evidence:currentReasons,
-        historical_review_reasons:identityState==='ready_to_add'?historicalReasons:[],
-        historical_candidates:identityState==='ready_to_add'?historicalMatches.map(candidate=>({
-          name:String(candidate.display_name||candidate.name||[candidate.first_name,candidate.last_name].filter(Boolean).join(' ')||'Existing person'),
-          status:String(candidate.status||'unknown'),name_match:candidate.name_match===true,
-          phone_match:candidate.phone_match===true,similar_name:candidate.similar_name===true
-        })):[]
+        identity_state:identityState,review_reasons:currentReasons,duplicate_evidence:currentReasons
       });
     }
     if(action==='edit'){
       const saved=await savePendingDraft(db,{row:found,orgId:req.org.id,actorId:req.user.id,proposal,candidates});
+      if(!editTargetId&&!candidates.length){
+        await retireNoCandidateCreationReview(db,{row:{...found,match_evidence:{
+          ...(found.match_evidence||{}),
+          original_matches:Array.isArray(found.match_evidence?.original_matches)?found.match_evidence.original_matches:(found.match_evidence?.matches||[]),
+          original_review_reasons:Array.isArray(found.match_evidence?.original_review_reasons)?found.match_evidence.original_review_reasons:(found.match_evidence?.review_reasons||[])
+        }},orgId:req.org.id,actorId:req.user.id});
+        await db.query('COMMIT');finished=true;
+        return res.status(200).json({ok:true,verified:true,persisted:true,review_status:'resolved',review_id:found.id,resolution:'no_current_identity_conflict',candidates:[]});
+      }
       await db.query('COMMIT');finished=true;
       return res.status(200).json({ok:true,verified:true,persisted:true,review_status:'pending',review_id:found.id,payload_hash:saved.payload_hash});
     }
     if(!sameCandidateSnapshot(found,candidates)){
       await savePendingDraft(db,{row:found,orgId:req.org.id,actorId:req.user.id,proposal,candidates});
-      const historicalEvidence=found.match_evidence&&typeof found.match_evidence==='object'?found.match_evidence:{};
-      const historicalMatches=Array.isArray(historicalEvidence.original_matches)?historicalEvidence.original_matches:(Array.isArray(historicalEvidence.matches)?historicalEvidence.matches:[]);
-      const historicalReasons=Array.isArray(historicalEvidence.original_review_reasons)?historicalEvidence.original_review_reasons:(Array.isArray(historicalEvidence.review_reasons)?historicalEvidence.review_reasons:[]);
+      if(!editTargetId&&!candidates.length){
+        await retireNoCandidateCreationReview(db,{row:found,orgId:req.org.id,actorId:req.user.id});
+        await db.query('COMMIT');finished=true;
+        return res.status(409).json({
+          error:'No current identity match remains. This review has been closed; retry the original creation action from its normal screen.',
+          code:'PERSON_IDENTITY_REVIEW_NO_LONGER_REQUIRED',review_id:found.id,review_status:'resolved',
+          verified:true,persisted:true,resolution:'no_current_identity_conflict',candidates:[]
+        });
+      }
       const currentReasons=candidates.map(candidate=>candidate.phone_match?'phone_already_used':candidate.name_match?'same_normalized_name':'similar_name');
-      const identityState=editTargetId?'edit_requires_decision':candidates.length?'needs_identity_decision':'ready_to_add';
+      const identityState=editTargetId?'edit_requires_decision':'needs_identity_decision';
       await db.query('COMMIT');finished=true;
       return res.status(409).json({
         error:'The possible matches changed while this review was open. The review remains pending with updated candidates; inspect it again before deciding.',
         code:'PERSON_IDENTITY_REVIEW_STALE',review_id:found.id,review_status:'pending',candidates,
-        identity_state:identityState,review_reasons:currentReasons,duplicate_evidence:currentReasons,
-        historical_review_reasons:identityState==='ready_to_add'?historicalReasons:[],
-        historical_candidates:identityState==='ready_to_add'?historicalMatches.map(candidate=>({
-          name:String(candidate.display_name||candidate.name||[candidate.first_name,candidate.last_name].filter(Boolean).join(' ')||'Existing person'),
-          status:String(candidate.status||'unknown'),name_match:candidate.name_match===true,
-          phone_match:candidate.phone_match===true,similar_name:candidate.similar_name===true
-        })):[]
+        identity_state:identityState,review_reasons:currentReasons,duplicate_evidence:currentReasons
       });
     }
     const proposedPhones=normalizePhoneList(proposal,{limit:4});

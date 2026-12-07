@@ -239,8 +239,22 @@ export default withOrg(async function handler(req,res){
     if(action==='refresh'){
       const changed=!sameCandidateSnapshot(found,candidates);
       if(changed)await savePendingDraft(db,{row:found,orgId:req.org.id,actorId:req.user.id,proposal,candidates});
+      const historicalEvidence=found.match_evidence&&typeof found.match_evidence==='object'?found.match_evidence:{};
+      const historicalMatches=Array.isArray(historicalEvidence.original_matches)?historicalEvidence.original_matches:(Array.isArray(historicalEvidence.matches)?historicalEvidence.matches:[]);
+      const historicalReasons=Array.isArray(historicalEvidence.original_review_reasons)?historicalEvidence.original_review_reasons:(Array.isArray(historicalEvidence.review_reasons)?historicalEvidence.review_reasons:[]);
+      const currentReasons=candidates.map(candidate=>candidate.phone_match?'phone_already_used':candidate.name_match?'same_normalized_name':'similar_name');
+      const identityState=editTargetId?'edit_requires_decision':candidates.length?'needs_identity_decision':'ready_to_add';
       await db.query('COMMIT');finished=true;
-      return res.status(200).json({ok:true,verified:true,persisted:true,review_status:'pending',review_id:found.id,candidates,candidates_changed:changed});
+      return res.status(200).json({
+        ok:true,verified:true,persisted:true,review_status:'pending',review_id:found.id,candidates,candidates_changed:changed,
+        identity_state:identityState,review_reasons:currentReasons,duplicate_evidence:currentReasons,
+        historical_review_reasons:identityState==='ready_to_add'?historicalReasons:[],
+        historical_candidates:identityState==='ready_to_add'?historicalMatches.map(candidate=>({
+          name:String(candidate.display_name||candidate.name||[candidate.first_name,candidate.last_name].filter(Boolean).join(' ')||'Existing person'),
+          status:String(candidate.status||'unknown'),name_match:candidate.name_match===true,
+          phone_match:candidate.phone_match===true,similar_name:candidate.similar_name===true
+        })):[]
+      });
     }
     if(action==='edit'){
       const saved=await savePendingDraft(db,{row:found,orgId:req.org.id,actorId:req.user.id,proposal,candidates});

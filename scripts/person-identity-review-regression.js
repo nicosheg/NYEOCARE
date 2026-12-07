@@ -138,5 +138,10 @@ assert.ok(manualIdentityGate.includes("if(candidates.length&&(review?.confirmed!
   bulkCreateApi.includes("if(matches.length&&(review?.confirmed!==true||expectedIds.length!==currentIds.length") &&
   attendanceVisitorApi.includes("if(candidates.length&&(identityReview?.confirmed!==true||changed))"),
   'manual, bulk, attendance and ARIA creation must proceed through their normal entry points once current identity candidates disappear.');
+assert.ok(manualIdentityGate.includes('pendingReview.payload_hash!==payloadHash&&candidates.length') &&
+  mutation.includes('pendingReview.payload_hash!==payloadHash&&identityCandidates.length') &&
+  bulkCreateApi.includes('pendingReview.payload_hash!==payloadHash&&matches.length') &&
+  attendanceVisitorApi.includes('pendingReview.payload_hash!==proposalHash&&candidates.length'),
+  'an old form must never overwrite an edited Review Center draft while a live identity candidate remains; the original request may proceed only after the conflict disappears.');
 console.log('[PERSON IDENTITY REVIEW REGRESSION]');
 console.log('PASS: honorific normalization, strict identity uniqueness, human review, shared contact evidence, edit review, account access, and profile-name synchronization.');

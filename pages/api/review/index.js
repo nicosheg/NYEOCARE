@@ -110,12 +110,14 @@ for(const row of identityReviewRows){
    });
    continue;
   }
-  await pool.query(
+  const refreshedReview=await pool.query(
    `UPDATE public.person_identity_review_items
     SET candidate_person_ids=$3::jsonb,match_evidence=$4::jsonb,updated_at=NOW()
-    WHERE id=$1 AND organization_id=$2 AND status='pending'`,
+    WHERE id=$1 AND organization_id=$2 AND status='pending'
+    RETURNING id`,
    [row.id,req.org.id,JSON.stringify(candidates.map(candidate=>String(candidate.id))),JSON.stringify(currentEvidence)]
   );
+  if(!refreshedReview.rows?.length)continue;
  }
  const currentReasons=candidates.map(candidate=>candidate.phone_match?'phone_already_used':candidate.name_match?'same_normalized_name':'similar_name');
  const top=candidates[0];

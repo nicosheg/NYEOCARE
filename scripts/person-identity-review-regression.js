@@ -115,6 +115,10 @@ assert.ok(reviewMerge.includes('retireNoCandidateCreationReview') &&
   reviewMerge.includes("review_status:'resolved'") &&
   reviewMerge.includes('PERSON_IDENTITY_REVIEW_NO_LONGER_REQUIRED'),
   'a creation review with no current candidates must be system-resolved without creating a person, including when the candidate set changes during a decision.');
+assert.ok(reviewMerge.includes("!editTargetId&&!candidates.length&&action!=='edit'") &&
+  reviewMerge.includes("if(!editTargetId&&!candidates.length){"),
+  'the action API must refuse merge/keep-separate creation when no current candidate remains, while allowing a creation draft to be retired cleanly.');
+
 assert.ok(identityReviewQueue.includes("decision->>'action'='no_current_identity_conflict'") &&
   identityReviewQueue.includes('request_payload_hash=EXCLUDED.request_payload_hash') &&
   identityReviewQueue.includes('resolvePersonIdentityReviewWithoutConflict'),

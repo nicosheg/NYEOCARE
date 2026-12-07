@@ -139,7 +139,7 @@ export default withOrg(async function handler(req,res){
       const reviewedIds=Array.isArray(identityReview?.candidate_ids)?[...new Set(identityReview.candidate_ids.map(value=>String(value)))].sort():[];
       const currentIds=candidatePayload.map(candidate=>candidate.id).sort();
       const changed=reviewedIds.length!==currentIds.length||reviewedIds.some((value,index)=>value!==currentIds[index]);
-      if((candidates.length&&(identityReview?.confirmed!==true||changed))||(!candidates.length&&identityReview?.confirmed===true&&reviewedIds.length)){
+      if(candidates.length&&(identityReview?.confirmed!==true||changed)){
         const code=identityReview?.confirmed===true?'PERSON_IDENTITY_REVIEW_STALE':exactIdentity?'DUPLICATE_IDENTITY_NOT_DISTINCT':'PERSON_IDENTITY_REVIEW_REQUIRED';
         const review=await persistPersonIdentityReview(client,{
           organizationId:orgId,actorId:userId,clientRequestId:durableRequestKey,payloadHash:proposalHash,
@@ -187,9 +187,13 @@ export default withOrg(async function handler(req,res){
          VALUES($1,$2,$3,$4,$5)`,
         [orgId,durableRequestId,proposalHash,person.id,userId]
       );
-      if(identityReview?.confirmed===true)await resolvePersonIdentityReviewByRequest(client,{
+      if(identityReview?.confirmed===true||candidates.length===0)await resolvePersonIdentityReviewByRequest(client,{
         organizationId:orgId,clientRequestId:durableRequestKey,payloadHash:proposalHash,actorId:userId,personId:person.id,
-        action:'keep_separate',metadata:{source:'attendance_add_visitor_confirmation',session_id:sessionId,candidate_ids:currentIds}
+        action:identityReview?.confirmed===true&&candidates.length?'keep_separate':'no_current_identity_conflict',
+        metadata:{
+          source:identityReview?.confirmed===true&&candidates.length?'attendance_add_visitor_confirmation':'attendance_add_visitor_no_current_identity_conflict',
+          session_id:sessionId,candidate_ids:currentIds,previous_candidate_ids:reviewedIds
+        }
       });
     }
 

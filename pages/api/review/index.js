@@ -56,29 +56,52 @@ const identityItems=identityReviewRows.map(row=>{
    verification_status:value.identity_verification_status||value.verification_status||'unverified'
   };
  }).filter(Boolean);
- const reasons=Array.isArray(row.match_evidence?.original_review_reasons)
+ const historicalReasons=Array.isArray(row.match_evidence?.original_review_reasons)
   ?row.match_evidence.original_review_reasons
   :(Array.isArray(row.match_evidence?.review_reasons)?row.match_evidence.review_reasons:[]);
+ const historicalMatches=Array.isArray(row.match_evidence?.original_matches)
+  ?row.match_evidence.original_matches
+  :(Array.isArray(row.match_evidence?.matches)?row.match_evidence.matches:[]);
+ const isPeopleEdit=row.source==='people_edit_identity_review'||proposed.request_context?.kind==='people_edit_identity_review';
+ const readyToAdd=!isPeopleEdit&&candidates.length===0;
+ const currentReasons=candidates.length
+  ?(Array.isArray(row.match_evidence?.review_reasons)&&row.match_evidence.review_reasons.length
+    ?row.match_evidence.review_reasons:historicalReasons)
+  :[];
+ const historicalCandidates=historicalMatches.map(candidate=>({
+  name:String(candidate.display_name||candidate.name||[candidate.first_name,candidate.last_name].filter(Boolean).join(' ')||'Existing person'),
+  status:String(candidate.status||'unknown'),
+  name_match:candidate.name_match===true,
+  phone_match:candidate.phone_match===true,
+  similar_name:candidate.similar_name===true
+ }));
  const top=candidates[0];
  return {
   id:'identity:'+row.id,source_review_id:row.id,source_request_id:row.client_request_id,
   kind:'person_identity_review',source:row.source||'manual_create',
+  identity_state:readyToAdd?'ready_to_add':isPeopleEdit?'edit_requires_decision':'needs_identity_decision',
   proposed_person:proposed,
   name:String(proposed.display_name||proposed.full_name||[proposed.first_name,proposed.last_name].filter(Boolean).join(' ')||'Unnamed person'),
   first_name:proposed.first_name||'',last_name:proposed.last_name||'',
   phone:proposed.phone||null,phone_numbers:Array.isArray(proposed.phone_numbers)?proposed.phone_numbers:[],
   phones:phonesOf(proposed),email:proposed.email||null,birthday:proposed.birthday||null,
   type:proposed.type||'visitor',status:row.status||'pending',
-  reason:row.source==='people_edit_identity_review'
-   ?'An edit to an existing person matched one or more other records. The original record has not been changed; decide whether it is the same person or should remain separate.'
-   :row.match_evidence?.code==='DUPLICATE_IDENTITY_NOT_DISTINCT'
-    ?'The proposed name and phone exactly match an existing record. Confirm whether this is the same person or a genuinely separate person.'
-    :'A possible identity match was found before this addition was saved. The new record has not been created yet.',
-  suggestion:row.source==='people_edit_identity_review'
-   ?'Compare the proposed edit with the original person and the existing matches. Merge only when they are the same person; otherwise save the edit and keep both people.'
-   :'Compare the proposed details with the existing records, then explicitly merge or keep the person separate.',
-  source_person_id:row.source==='people_edit_identity_review'?String(proposed.request_context?.target_person_id||''):null,
-  review_reasons:reasons,duplicate_evidence:reasons,
+  reason:readyToAdd
+   ?'No current eligible People record matches this proposed addition. The earlier match is historical and is no longer treated as a duplicate.'
+   :isPeopleEdit
+    ?'An edit to an existing person needs an explicit identity decision. The original record has not been changed.'
+    :row.match_evidence?.code==='DUPLICATE_IDENTITY_NOT_DISTINCT'
+     ?'The proposed name and phone match an existing record. Confirm whether this is the same person or a genuinely separate person.'
+     :'A possible current identity match was found before this addition was saved. The new record has not been created yet.',
+  suggestion:readyToAdd
+   ?'Review the proposed details and explicitly add this person. No current duplicate candidate remains.'
+   :isPeopleEdit
+    ?'Compare the proposed edit with the original person and current matches. Merge only when they are the same person; otherwise save the edit and keep both people.'
+    :'Compare the proposed details with current existing records, then explicitly merge or keep the person separate.',
+  source_person_id:isPeopleEdit?String(proposed.request_context?.target_person_id||''):null,
+  review_reasons:currentReasons,duplicate_evidence:currentReasons,
+  historical_review_reasons:readyToAdd?historicalReasons:[],
+  historical_candidates:readyToAdd?historicalCandidates:[],
   candidates,score:Number(row.match_evidence?.score||top?.score||0),
   created_at:row.created_at,updated_at:row.updated_at
  };

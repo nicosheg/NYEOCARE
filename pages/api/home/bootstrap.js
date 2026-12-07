@@ -61,8 +61,22 @@ export default withOrg(async function handler(req,res){
     pool.query(`SELECT
      name,aria_instructions,settings,
      (SELECT COUNT(*)::int FROM people WHERE organization_id=$1 AND COALESCE(status,'active')='active') people_count,
-     ((SELECT COUNT(*)::int FROM scan_review_items WHERE organization_id=$1 AND status='pending')+(SELECT COUNT(*)::int FROM public.person_identity_review_items WHERE organization_id=$1 AND status='pending')) review_count,
-     (SELECT COUNT(*)::int FROM public.person_identity_review_items WHERE organization_id=$1 AND status='pending') identity_review_count,
+     ((SELECT COUNT(*)::int FROM scan_review_items WHERE organization_id=$1 AND status='pending')+(SELECT COUNT(*)::int FROM public.person_identity_review_items ir
+      WHERE ir.organization_id=$1 AND ir.status='pending'
+        AND (ir.source='people_edit_identity_review' OR EXISTS(
+          SELECT 1
+          FROM jsonb_array_elements_text(ir.candidate_person_ids) AS candidate_id(id)
+          JOIN people p ON p.id=candidate_id.id::uuid AND p.organization_id=ir.organization_id
+          WHERE COALESCE(p.status,'active')<>'archived'
+        )))) review_count,
+     (SELECT COUNT(*)::int FROM public.person_identity_review_items ir
+      WHERE ir.organization_id=$1 AND ir.status='pending'
+        AND (ir.source='people_edit_identity_review' OR EXISTS(
+          SELECT 1
+          FROM jsonb_array_elements_text(ir.candidate_person_ids) AS candidate_id(id)
+          JOIN people p ON p.id=candidate_id.id::uuid AND p.organization_id=ir.organization_id
+          WHERE COALESCE(p.status,'active')<>'archived'
+        ))) identity_review_count,
      (SELECT row_to_json(s) FROM(
        SELECT id,name,status,started_by,started_at,closed_at,aria_processing_status,
          aria_processing_attempts,aria_processing_started_at,aria_processing_completed_at,aria_processing_error,

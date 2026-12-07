@@ -101,7 +101,7 @@ assert.match(mutationEngine,/source:'people_edit_identity_review'/,'People edit 
 assert.match(mutationEngine,/await client\.query\('COMMIT'\)[\s\S]*review_status:'pending'/,'the review must commit before the edit API returns its conflict');
 assert.match(mutationEngine,/if\(!error\?\.committed\)await client\.query\('ROLLBACK'\)/,'a committed pending review must not be rolled back by the error handler');
 assert.match(peopleApi,/review_id:String\(err\.review_id\)/,'the People API must return the durable review identifier');
-assert.match(reviewApi,/source_person_id:row\.source==='people_edit_identity_review'/,'Review Center must identify the edited source record');
+assert.match(reviewApi,/source_person_id:isPeopleEdit\?/,'Review Center must identify the edited source record from the canonical source or request context.');
 assert.match(identityAction,/currentCandidates\(db,req\.org\.id,proposal,editTargetId\)/,'candidate matching must exclude the original edited person');
 assert.match(identityAction,/await mergePeople\(db,req\.org\.id,String\(canonicalId\),String\(editTargetId\)/,'same-person resolution must merge the edited record into the selected survivor');
 assert.match(identityAction,/proposedPhones:retainedPhones/,'different-person resolution must retain the original record and record its separate-person pair decisions');

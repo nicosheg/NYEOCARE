@@ -107,7 +107,7 @@ assert.ok(identityReviewApi.includes("identity_state:readyToAdd?'ready_to_add'")
   'a pending proposal with no current candidate must be represented as ready to add, while historical match evidence is kept separate from current reasons.');
 assert.ok(reviewTab.includes("title:'New additions'") &&
   reviewTab.includes('filter:x=>isReadyAdditionItem(x)') &&
-  reviewTab.includes("identity_state!=='ready_to_add'") &&
+  reviewTab.includes("!isReadyAdditionItem(x)") &&
   reviewTab.includes('Original trigger · historical only') &&
   reviewTab.includes('Ready to add · no current duplicate') &&
   reviewTab.includes('Add new person'),

@@ -136,6 +136,13 @@ export default withOrg(async function handler(req,res){
         type:candidate.type||null,status:candidate.status||null,
         name_match:candidate.name_match===true,phone_match:candidate.phone_match===true,similar_name:candidate.similar_name===true
       }));
+      if(pendingReview&&pendingReview.payload_hash!==proposalHash&&candidates.length){
+        await client.query('ROLLBACK');
+        return res.status(409).json({
+          error:'This visitor proposal was edited in Review Center. Open the pending review so the latest proposed details are not overwritten.',
+          code:'PERSON_IDENTITY_REVIEW_IN_PROGRESS',review_id:pendingReview.id,request_id:req.nyeoRequestId||null
+        });
+      }
       const reviewedIds=Array.isArray(identityReview?.candidate_ids)?[...new Set(identityReview.candidate_ids.map(value=>String(value)))].sort():[];
       const currentIds=candidatePayload.map(candidate=>candidate.id).sort();
       const changed=reviewedIds.length!==currentIds.length||reviewedIds.some((value,index)=>value!==currentIds[index]);

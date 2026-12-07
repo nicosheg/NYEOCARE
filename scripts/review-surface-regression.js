@@ -121,7 +121,7 @@ assert.doesNotMatch(person,/href=\{\x60\/person\/\$\{candidate\.id\}\x60\}/,'Jou
 
 assert.match(reviewApi,/resolvePersonIdentityReviewWithoutConflict/,'the queue API must close creation conflicts when live matching finds no current candidate.');
 assert.match(reviewApi,/findIdentityCandidates/,'pending creation conflicts must be checked through the canonical identity matcher.');
-assert.match(review,/filter:x=>x\\.kind==='database_duplicate'\\|\\|x\\.kind==='person_identity_review'/,'the existing Duplicates group must contain all genuine person identity decisions.');
+assert.match(review,/filter:x=>x\.kind==='database_duplicate'\|\|x\.kind==='person_identity_review'/,'the existing Duplicates group must contain all genuine person identity decisions.');
 assert.doesNotMatch(review,/New additions|ready_to_add|PERSON ADDITION|Add new person/,'Review Center must not contain a separate person-addition workflow.');
 assert.match(identityAction,/retireNoCandidateCreationReview/,'the identity action endpoint must retire a creation conflict when its candidate disappears.');
 assert.match(identityAction,/resolution:'no_current_identity_conflict'/,'no-current-candidate revalidation must close the conflict without creating a person.');

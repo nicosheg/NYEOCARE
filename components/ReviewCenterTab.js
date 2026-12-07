@@ -28,7 +28,7 @@ export default function ReviewCenterTab({modal=false,onClose,initialReviewId=''}
   let current=true;
   setIdentityRefreshStatus('checking');
   api('/api/review/person-identity-action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:reviewId,action:'refresh'})})
-   .then(result=>{
+   .then(async result=>{
     if(!current)return;
     if(result?.verified!==true||result?.persisted!==true||!Array.isArray(result?.candidates)){
      throw Error('NYEOCARE could not verify the current identity candidates. The review remains pending and no decision has been made.');

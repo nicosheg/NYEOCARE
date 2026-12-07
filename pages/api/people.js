@@ -241,7 +241,7 @@ if(req.method==='POST'){
     email,birthday,type,
     ...(attendanceGroup?{attendance_group:attendanceGroup}:{})
    };
-   if((candidates.length&&(review?.confirmed!==true||candidatesChanged))||(!candidates.length&&review?.confirmed===true&&reviewCandidateIds.length)){
+   if(candidates.length&&(review?.confirmed!==true||candidatesChanged)){
     const code=review?.confirmed===true?'PERSON_IDENTITY_REVIEW_STALE':exactIdentity?'DUPLICATE_IDENTITY_NOT_DISTINCT':'PERSON_IDENTITY_REVIEW_REQUIRED';
     let durable;
     try{
@@ -308,10 +308,14 @@ if(req.method==='POST'){
      [orgId,requestId,payloadHash,person.id,req.user.id]
     );
    }
-   if(review?.confirmed===true&&requestId){
+   if(requestId&&(review?.confirmed===true||candidates.length===0)){
     await resolvePersonIdentityReviewByRequest(client,{
      organizationId:orgId,clientRequestId:requestId,payloadHash,actorId:req.user.id,personId:person.id,
-     action:'keep_separate',metadata:{source:'people_create_confirmation',candidate_ids:currentCandidateIds}
+     action:review?.confirmed===true&&candidates.length?'keep_separate':'no_current_identity_conflict',
+     metadata:{
+      source:review?.confirmed===true&&candidates.length?'people_create_confirmation':'people_create_no_current_identity_conflict',
+      candidate_ids:currentCandidateIds,previous_candidate_ids:reviewCandidateIds
+     }
     });
    }
   }

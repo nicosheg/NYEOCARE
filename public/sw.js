@@ -1,4 +1,4 @@
-const CACHE='nyeocare-static-v9',APP_SHELL='/',STATIC_PREFIXES=['/_next/static/','/icons/'],OFFLINE_PATHS=['/offline.html','/manifest.json'];
+const CACHE='nyeocare-static-v10',APP_SHELL='/',STATIC_PREFIXES=['/_next/static/','/icons/'],OFFLINE_PATHS=['/offline.html','/manifest.json'];
 self.addEventListener('install',event=>{event.waitUntil((async()=>{const cache=await caches.open(CACHE);await cache.addAll([...OFFLINE_PATHS,APP_SHELL]);await self.skipWaiting()})())});
 self.addEventListener('activate',event=>{event.waitUntil((async()=>{const keys=await caches.keys();await Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key)));await self.clients.claim()})())});
 self.addEventListener('fetch',event=>{
@@ -11,8 +11,14 @@ self.addEventListener('fetch',event=>{
     if(response.ok&&url.pathname==='/'){const cache=await caches.open(CACHE);await cache.put(APP_SHELL,response.clone())}
     return response;
    }catch{
-    const shell=await caches.match(APP_SHELL);if(shell)return shell;
-    return caches.match('/offline.html');
+    const cache=await caches.open(CACHE);
+    const exact=await cache.match(url.pathname);
+    if(exact)return exact;
+    if(url.pathname==='/'){
+     const shell=await cache.match(APP_SHELL);
+     if(shell)return shell;
+    }
+    return cache.match('/offline.html');
    }
   })());
   return;

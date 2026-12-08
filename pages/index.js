@@ -19,6 +19,7 @@ export default function ARIAHome(){const router=useRouter(),onboarding=useOnboar
 const load=async({background=false,force=false}={})=>{
  if(typeof window==='undefined')return;
  const run=async()=>{
+  let cacheAvailable=false;
   try{
    let session=await getClientSession();
    if(!session){await router.replace('/login');return}
@@ -31,6 +32,7 @@ const load=async({background=false,force=false}={})=>{
    if(persisted?.cachedAt)setSavedAt(persisted.cachedAt);
    if(cached)setCached(cacheKey,cached);
    if(cached){
+    cacheAvailable=true;
     setData(cached);setReviewCount(Number(cached.reviewCount||cached.director?.pending_scan_reviews)||0);
     const d=cached.attendance||{};setLive(d.active===true&&d.status==='active');
     const bp=cached.aria_processing||null;
@@ -66,7 +68,7 @@ const load=async({background=false,force=false}={})=>{
    setReviewCount(Number(next.reviewCount||next.director?.pending_scan_reviews)||0);
   }catch(e){
    console.error('[ARIA Today]',e);
-   if(activeRef.current)setConnectionState(data?'saved':'offline');
+   if(activeRef.current)setConnectionState(cacheAvailable?'saved':'offline');
    if(activeRef.current&&!retryRef.current){
     const attempt=Math.min(retryAttemptRef.current+1,5);retryAttemptRef.current=attempt;
     const delay=Math.min(2000*Math.pow(2,attempt-1),20000);

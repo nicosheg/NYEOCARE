@@ -7,6 +7,7 @@ function registerServiceWorker(){
 }
 export default function FieldModeRuntime(){
  useEffect(()=>{
+  registerServiceWorker();
   let timer=null,alive=true,runPromise=null;
   const refreshApp=async reason=>{
    if(!alive||document.visibilityState!=='visible')return;
@@ -20,8 +21,11 @@ export default function FieldModeRuntime(){
    if(!alive||document.visibilityState!=='visible')return Promise.resolve();
    if(runPromise)return runPromise;
    runPromise=(async()=>{
-    try{await syncFieldMode()}catch(error){console.warn('[FIELD MODE] Background sync deferred:',error?.message||error)}
-    if(alive)await refreshApp(reason);
+    let changed=false;
+    try{changed=await syncFieldMode()}catch(error){console.warn('[FIELD MODE] Background sync deferred:',error?.message||error)}
+    // Home already performs its own first bootstrap. Only request another one
+    // when startup sync actually changed saved work or the app is being resumed.
+    if(alive&&(changed||reason!=='resume'))await refreshApp(reason);
    })().finally(()=>{runPromise=null});
    return runPromise;
   };

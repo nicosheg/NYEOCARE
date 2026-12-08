@@ -8,6 +8,7 @@ const weatherIntensity={clear:1,cloudy:.86,rain:.68,storm:.5,unknown:.92};
 const WEATHER_KEY='nyeocare:weather:v2';
 let weatherInFlight=false;
 let lastWeatherAttempt=0;
+let locationPermissionGranted=false;
 
 export default function NyeoEnvironment(){
 useEffect(()=>{
@@ -15,6 +16,9 @@ let alive=true,weatherWatch=null;
 const apply=(time,weather='unknown',status='unknown',temperature=null)=>{
 if(!alive)return;
 const root=document.documentElement,intensity=(timeIntensity[time]||.8)*(weatherIntensity[weather]||.8);
+const connection=navigator.connection||navigator.mozConnection||navigator.webkitConnection;
+const dataSaver=Boolean(connection?.saveData)||['slow-2g','2g'].includes(String(connection?.effectiveType||''))||(Number(connection?.downlink)>0&&Number(connection.downlink)<0.8);
+root.dataset.nyeoDataSaver=dataSaver?'true':'false';
 root.dataset.nyeoTime=time;root.dataset.nyeoWeather=weather;root.dataset.nyeoWeatherStatus=status;
 if(temperature!=null)root.dataset.nyeoTemperature=String(temperature);else delete root.dataset.nyeoTemperature;
 root.style.setProperty('--ny-environment-time',`'${time}'`);root.style.setProperty('--ny-weather',`'${weather}'`);root.style.setProperty('--ny-environment-intensity',String(intensity));root.style.setProperty('--ny-environment-warmth',time==='dawn'||time==='evening'?'1':'0');root.style.setProperty('--ny-environment-dim',time==='night'?'1':'0');
@@ -23,14 +27,17 @@ const updateTime=()=>apply(timeState(),document.documentElement.dataset.nyeoWeat
 const getWeather=()=>{
 try{
 if(weatherInFlight||Date.now()-lastWeatherAttempt<15000)return;const saved=sessionStorage.getItem(WEATHER_KEY);if(saved){const d=JSON.parse(saved);if(d&&Date.now()-Number(d.at)<3600000){apply(timeState(),d.weather||'unknown','ready',d.temperature);return}}}catch{}
-if(!navigator.geolocation){apply(timeState(),'unknown','unavailable');return}
+const connection=navigator.connection||navigator.mozConnection||navigator.webkitConnection;
+const constrained=Boolean(connection?.saveData)||['slow-2g','2g'].includes(String(connection?.effectiveType||''))||(Number(connection?.downlink)>0&&Number(connection.downlink)<0.8);
+if(constrained||!locationPermissionGranted)return;
+if(!navigator.geolocation)return;
 weatherInFlight=true;lastWeatherAttempt=Date.now();
 apply(timeState(),document.documentElement.dataset.nyeoWeather||'unknown','requesting',document.documentElement.dataset.nyeoTemperature||null);
 const finish=()=>{weatherInFlight=false};
 navigator.geolocation.getCurrentPosition(async pos=>{
 if(!alive)return;
 try{
-const{latitude,longitude}=pos.coords,r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,weather_code&timezone=auto`);
+const{latitude,longitude}=pos.coords,controller=new AbortController(),timer=setTimeout(()=>controller.abort(),4000);let r;try{r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,weather_code&timezone=auto`,{signal:controller.signal})}finally{clearTimeout(timer)}
 if(!r.ok){apply(timeState(),'unknown','unavailable');finish();return}
 const d=await r.json();if(!alive){finish();return}const weather=weatherState(d.current?.weather_code),temperature=d.current?.temperature_2m;apply(timeState(),weather,'ready',temperature);try{sessionStorage.setItem(WEATHER_KEY,JSON.stringify({at:Date.now(),weather,temperature}))}catch{}finish();
 }catch{if(alive)apply(timeState(),'unknown','unavailable');finish()}
@@ -39,9 +46,9 @@ const d=await r.json();if(!alive){finish();return}const weather=weatherState(d.c
 const update=()=>updateTime();
 update();
 const scheduleWeather=()=>{const run=()=>{try{getWeather()}catch(error){weatherInFlight=false;console.warn('[NYEo ENV] weather update skipped:',error?.message||error)}};if(typeof window.requestIdleCallback==='function')window.requestIdleCallback(run,{timeout:3000});else setTimeout(run,1500)};
-scheduleWeather();
+// Weather is decorative. Never request location or start a network call during cold launch.
 const timeTimer=setInterval(updateTime,60000),weatherTimer=setInterval(getWeather,3600000);
-try{if(navigator.permissions?.query){navigator.permissions.query({name:'geolocation'}).then(permission=>{if(!alive)return;const handle=()=>{if(permission.state==='denied')apply(timeState(),'unknown','unavailable')};permission.addEventListener?.('change',handle);weatherWatch={permission,handle};if(permission.state==='granted')getWeather();else if(permission.state==='denied')apply(timeState(),'unknown','unavailable')}).catch(()=>{})}}catch{}
+try{if(navigator.permissions?.query){navigator.permissions.query({name:'geolocation'}).then(permission=>{if(!alive)return;locationPermissionGranted=permission.state==='granted';const handle=()=>{locationPermissionGranted=permission.state==='granted';if(permission.state==='denied')apply(timeState(),'unknown','unavailable');else if(locationPermissionGranted)getWeather()};permission.addEventListener?.('change',handle);weatherWatch={permission,handle};if(permission.state==='granted')getWeather();else if(permission.state==='denied')apply(timeState(),'unknown','unavailable')}).catch(()=>{})}}catch{}
 return()=>{alive=false;clearInterval(timeTimer);clearInterval(weatherTimer);if(weatherWatch?.permission&&weatherWatch.handle)weatherWatch.permission.removeEventListener?.('change',weatherWatch.handle)};
 },[]);
 return <style jsx global>{`

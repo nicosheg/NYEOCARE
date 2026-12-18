@@ -13,8 +13,87 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Probe production health
+        shell: bash
         run: |
+          set -uo pipefail
+
+          body_file="$(mktemp)"
+          trap 'rm -f "$body_file"' EXIT
+
+          set +e
+          http_status="$(curl \
+            --silent \
+            --show-error \
+            --fail-with-body \
+            --retry 2 \
+            --retry-delay 2 \
+            --retry-connrefused \
+            --connect-timeout 8 \
+            --max-time 20 \
+            --output "$body_file" \
+            --write-out '%{http_code}' \
+            https://nyeocare.vercel.app/api/health)"
+          curl_exit=$?
           set -e
-          body="$(curl --fail --silent --show-error --retry 5 --retry-delay 2 --retry-all-errors --max-time 15 https://nyeocare.vercel.app/api/health)"
-          echo "$body"
-          echo "$body" | grep -q '"status":"ok"'
+
+          echo "Production health response: HTTP ${http_status:-000}; curl exit ${curl_exit}."
+          echo "::group::Production health response body"
+          if [[ -s "$body_file" ]]; then
+            cat "$body_file"
+          else
+            echo "(empty response body)"
+          fi
+          echo "::endgroup::"
+
+          {
+            echo "### NYEOCARE production health probe"
+            echo
+            echo "- Endpoint: `https://nyeocare.vercel.app/api/health`"
+            echo "- HTTP status: `${http_status:-000}`"
+            echo "- curl exit code: `${curl_exit}`"
+            echo
+            echo "Response body:"
+            echo
+            echo ' ```json'
+            if [[ -s "$body_file" ]]; then
+              cat "$body_file"
+            else
+              echo "(empty response body)"
+            fi
+            echo ' ```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [[ "$curl_exit" -ne 0 ]]; then
+            echo "::error title=Production health probe failed::curl exited with code $curl_exit (HTTP ${http_status:-000}). See the step summary for the response body."
+            exit 1
+          fi
+
+          if [[ "$http_status" != "200" ]]; then
+            echo "::error title=Production health degraded::/api/health returned HTTP $http_status. See the step summary for component-level status."
+            exit 1
+          fi
+
+          node - "$body_file" <<'NODE'
+          const fs = require("node:fs");
+          let health;
+          try {
+            health = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+          } catch (error) {
+            console.error("Health endpoint did not return valid JSON:", error.message);
+            process.exit(1);
+          }
+
+          const healthy =
+            health.status === "ok" &&
+            health.database === "ok" &&
+            ["ok", "busy"].includes(health.queue) &&
+            health.workers === "ok" &&
+            health.aria_worker === "ok";
+
+          if (!healthy) {
+            console.error("Health endpoint returned HTTP 200 but one or more required components are not healthy:", health);
+            process.exit(1);
+          }
+
+          console.log("Production application, database, queue, attendance workers, and ARIA worker are healthy.");
+          NODE

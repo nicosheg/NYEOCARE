@@ -54,9 +54,10 @@ jobs:
             echo
             echo "Response body:"
             echo
-            echo ' ```json'
+            printf '%s\n' ' ```json'
             if [[ -s "$body_file" ]]; then
               cat "$body_file"
+              printf '\n'
             else
               echo "(empty response body)"
             fi

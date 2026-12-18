@@ -48,9 +48,9 @@ jobs:
           {
             echo "### NYEOCARE production health probe"
             echo
-            echo "- Endpoint: `https://nyeocare.vercel.app/api/health`"
-            echo "- HTTP status: `${http_status:-000}`"
-            echo "- curl exit code: `${curl_exit}`"
+            echo "- Endpoint: https://nyeocare.vercel.app/api/health"
+            echo "- HTTP status: ${http_status:-000}"
+            echo "- curl exit code: ${curl_exit}"
             echo
             echo "Response body:"
             echo

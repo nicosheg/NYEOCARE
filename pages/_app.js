@@ -9,6 +9,7 @@ import '../styles/people-sizing.css';
 import {supabase} from '../lib/supabaseClient';
 import {hasPendingRecoveryRequest,hasVerifiedRecoverySession,hasRecoveryCallbackBeenSeen,markVerifiedRecoverySession,clearPendingRecoveryRequest,clearRecoveryCallbackSeen} from '../lib/authRecoveryState';
 export default function App({Component,pageProps}){const router=useRouter();
+useEffect(()=>{if(typeof window==='undefined'||!('serviceWorker'in navigator)||!window.isSecureContext)return;navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(error=>console.warn('[FIELD MODE] Service worker unavailable:',error?.message||error))},[]);
 useEffect(()=>{
  if(!router.isReady||router.pathname!=='/')return;
  let active=true;

@@ -1,10 +1,6 @@
 // components/FieldModeRuntime.js
 import{useEffect}from'react';
 import{syncFieldMode}from'../lib/attendanceFieldMode';import{getClientSession}from'../lib/clientSession';
-function registerServiceWorker(){
- if(typeof window==='undefined'||!('serviceWorker'in navigator)||!window.isSecureContext)return;
- navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(error=>console.warn('[FIELD MODE] Service worker unavailable:',error?.message||error));
-}
 export default function FieldModeRuntime(){
  useEffect(()=>{
   let timer=null,alive=true,runPromise=null;

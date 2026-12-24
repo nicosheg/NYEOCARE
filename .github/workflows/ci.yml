@@ -3,7 +3,7 @@ name: NYEOCARE CI
 
 on:
   push:
-    branches: [main, scan-v70-identity-foundation, 'release/**', 'feat/**']
+    branches: [main, scan-v70-identity-foundation, 'release/**', 'feat/**', 'fix/**']
   pull_request:
     branches: [main]
   workflow_dispatch:

@@ -1,12 +1,12 @@
 // scripts/low-network-startup-regression.js
 const fs=require('node:fs');
-const field=fs.readFileSync('components/FieldModeRuntime.js','utf8');
+const app=fs.readFileSync('pages/_app.js','utf8');
 const home=fs.readFileSync('pages/index.js','utf8');
 const serviceWorker=fs.readFileSync('public/sw.js','utf8');
 
 function assert(condition,message){if(!condition)throw new Error(message)}
 
-assert(field.includes('registerServiceWorker();'),'The global runtime must actually register the service worker.');
+assert(app.includes("navigator.serviceWorker.register('/sw.js',{scope:'/'} )")||app.includes("navigator.serviceWorker.register('/sw.js',{scope:'/'})"),'The root application must register the service worker without depending on a lazy field-mode chunk.');
 assert(serviceWorker.includes("const CACHE='nyeocare-static-v10'"),'The offline cache must rotate for this recovery release.');
 assert(serviceWorker.includes("event.request.mode==='navigate'&&url.pathname==='/'"),'The cached application shell must be limited to the Home route.');
 assert(serviceWorker.includes('setTimeout(()=>resolve(null),3500)'),'A slow navigation must fall back to the cached shell instead of waiting indefinitely.');

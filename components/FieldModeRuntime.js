@@ -7,7 +7,6 @@ function registerServiceWorker(){
 }
 export default function FieldModeRuntime(){
  useEffect(()=>{
-  registerServiceWorker();
   let timer=null,alive=true,runPromise=null;
   const refreshApp=async reason=>{
    if(!alive||document.visibilityState!=='visible')return;

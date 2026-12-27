@@ -26,30 +26,12 @@ function safeInternalPath(value) {
   const path = String(value || '/');
   return path.startsWith('/') && !path.startsWith('//') && !/[\r\n]/.test(path) ? path : '/';
 }
-function FirstTimerNotificationStack({items,onOpen,forceExpanded=false}) {
+function FirstTimerNotificationStack({items,onOpen,onExpand,forceExpanded=false}) {
   const [expanded,setExpanded]=useState(false);
-  const touchStartY=useRef(null);
-  const suppressClick=useRef(false);
   useEffect(()=>{setExpanded(Boolean(forceExpanded));},[forceExpanded]);
   if(!items?.length)return null;
 
-  const open=item=>{
-    if(suppressClick.current){suppressClick.current=false;return;}
-    onOpen(item);
-  };
-  const onTouchStart=event=>{touchStartY.current=event.touches?.[0]?.clientY??null};
-  const onTouchEnd=event=>{
-    if(touchStartY.current===null)return;
-    const endY=event.changedTouches?.[0]?.clientY;
-    const delta=Number(endY)-touchStartY.current;
-    touchStartY.current=null;
-    if(delta < -26){
-      suppressClick.current=true;
-      setExpanded(true);
-      setTimeout(()=>{suppressClick.current=false},350);
-    }
-  };
-  const onWheel=event=>{if(Math.abs(event.deltaY)>6)setExpanded(true)};
+  const open=item=>onOpen(item);
   const front=items[0];
   const frontState=front.status==='in_progress'?'In progress':front.status==='completed'?'Completed':front.status==='dismissed'?'Dismissed':'Waiting';
 
@@ -81,7 +63,7 @@ function FirstTimerNotificationStack({items,onOpen,forceExpanded=false}) {
         {!forceExpanded&&<button type="button" className="ftStackCollapse" onClick={()=>setExpanded(false)}>Collapse stack</button>}
       </div>
     </>:<>
-      <div className="ftStackDeck" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} onWheel={onWheel}>
+      <div className="ftStackDeck">
         {items.length>2&&<div className="ftStackLayer ftStackLayer-2" aria-hidden="true"/>}
         {items.length>1&&<div className="ftStackLayer ftStackLayer-1" aria-hidden="true"/>}
         <button type="button" className="ftStackFront" onClick={()=>open(front)} aria-label={'Open '+front.person_name+' person journey. '+frontState+'. Step 1 '+stepStateLabel(front.step1)+'. Step 2 '+stepStateLabel(front.step2)+'.'}>
@@ -96,8 +78,8 @@ function FirstTimerNotificationStack({items,onOpen,forceExpanded=false}) {
         {items.length>1&&<span className="ftStackMore">+{items.length-1} more</span>}
       </div>
       <div className="ftStackHint">
-        <span>{items.length>1?'Swipe up or scroll to browse':'Tap the card to open this journey'}</span>
-        {items.length>1&&<button type="button" onClick={()=>setExpanded(true)} aria-expanded="false">View all {items.length}</button>}
+        <span>{items.length>1?'Tap View all to browse visitors':'Tap the card to open this journey'}</span>
+        {items.length>1&&<button type="button" onClick={()=>{setExpanded(true);onExpand?.()}} aria-expanded={expanded}>View all {items.length}</button>}
       </div>
     </>}
   </div>;
@@ -116,6 +98,7 @@ export default function FirstTimerAttentionQueue({compact=false,focusJourneyId=n
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
   const [showHistory,setShowHistory]=useState(false);
+  const [showAllItems,setShowAllItems]=useState(false);
   const [toastNotification,setToastNotification]=useState(null);
   const focusedJourneyRef=useRef('');
   const pendingRequestIds=useRef({});
@@ -161,7 +144,8 @@ export default function FirstTimerAttentionQueue({compact=false,focusJourneyId=n
     try{
       const auth=await getClientSession();
       if(!auth?.access_token)throw new Error('Sign in again to view first-timer attention.');
-      const response=await fetch('/api/aria/first-timer'+((showHistory||focusJourneyId)?'?status=all':''),{
+      const query=(showHistory||focusJourneyId?'status=all&':'')+'limit='+(compact&&!showHistory&&!showAllItems?8:100);
+      const response=await fetch('/api/aria/first-timer?'+query,{
         headers:{Authorization:'Bearer '+auth.access_token},
         cache:'no-store'
       });
@@ -174,7 +158,7 @@ export default function FirstTimerAttentionQueue({compact=false,focusJourneyId=n
       setSelected(current=>current?next.find(item=>String(item.id)===String(current.id))||null:null);
     }catch(e){if(sequence!==requestSequence.current)return;if(!silent)setError(e.message||'First-timer attention could not be loaded.')}
     finally{if(sequence===requestSequence.current&&!silent)setLoading(false)}
-  },[showHistory,focusJourneyId,notifyNewArrivals]);
+  },[compact,showHistory,showAllItems,focusJourneyId,notifyNewArrivals]);
 
   useEffect(()=>{
     if(!toastNotification)return undefined;
@@ -182,7 +166,25 @@ export default function FirstTimerAttentionQueue({compact=false,focusJourneyId=n
     return()=>clearTimeout(timer);
   },[toastNotification?.item?.id]);
 
-  useEffect(()=>{load();const timer=setInterval(()=>load(true),15000);return()=>clearInterval(timer)},[load]);
+  useEffect(()=>{
+    let active=true;
+    const poll=()=>{
+      if(!active||document.visibilityState!=='visible'||(typeof navigator!=='undefined'&&navigator.onLine===false))return;
+      void load(true);
+    };
+    void load();
+    const timer=setInterval(poll,30000);
+    const onVisibility=()=>{if(document.visibilityState==='visible')poll()};
+    const onOnline=()=>poll();
+    document.addEventListener('visibilitychange',onVisibility);
+    window.addEventListener('online',onOnline);
+    return()=>{
+      active=false;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange',onVisibility);
+      window.removeEventListener('online',onOnline);
+    };
+  },[load]);
   useEffect(()=>{
     if(!focusJourneyId||!items.length)return;
     const target=items.find(item=>String(item.id)===String(focusJourneyId)&&(!focusPersonId||String(item.person_id)===String(focusPersonId)));
@@ -395,7 +397,7 @@ export default function FirstTimerAttentionQueue({compact=false,focusJourneyId=n
       {error&&!selected&&<div className="ftError" role="alert">{error}<button type="button" onClick={()=>load()}>Retry</button></div>}
       {!error&&loading&&items.length===0&&<div className="ftLoading">Checking for first-time visitors…</div>}
       {!loading&&!error&&sectionItems.length===0&&<div className="ftEmpty">{showHistory?'No first-timer history yet.':'New first-timer interactions will appear here after attendance is saved.'}</div>}
-      {sectionItems.length>0&&<FirstTimerNotificationStack items={sectionItems} onOpen={openItem} forceExpanded={showHistory}/>}
+      {sectionItems.length>0&&<FirstTimerNotificationStack items={sectionItems} onOpen={openItem} onExpand={()=>setShowAllItems(true)} forceExpanded={showHistory}/>}
       {showHistory&&items.length>0&&<small className="ftHistoryHint">Completed and dismissed interactions remain distinguishable in this history.</small>}
     </>}
     {detailOnly&&selected&&<section className="ftDetailPage"><div className="ftDetailPanel">
@@ -543,6 +545,8 @@ export default function FirstTimerAttentionQueue({compact=false,focusJourneyId=n
         .ftSteps{grid-template-columns:1fr}
         .ftModalFooter{align-items:flex-start;flex-direction:column}
       }
+      .ftArrivalToast,.ftStackLayer,.ftStackFront,.ftVisitorNotification{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+      .ftVisitorNotification::after,.ftStackFront::before{display:none!important}
     `}</style>
   </section>;
 }

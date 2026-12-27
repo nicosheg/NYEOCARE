@@ -413,7 +413,7 @@ assert.ok(service.includes("SELECT e.id,e.person_id,e.occurred_at,e.created_at,e
 assert.ok(queue.includes('<style jsx global>')&&
   queue.includes('ftNotificationList{display:grid')&&queue.includes('overflow-y:auto')&&
   queue.includes('-webkit-overflow-scrolling:touch')&&
-  queue.includes('ftVisitorCopy strong{overflow:hidden')&&queue.includes('backdrop-filter:blur(16px)')&&
+  queue.includes('ftVisitorCopy strong{overflow:hidden')&&queue.includes('backdrop-filter:none!important')&&
   queue.includes('-webkit-appearance:none'),
   'the canonical first-timer queue must use a bounded touch-scroll viewport, compact cards, explicit high-contrast text and glass surfaces');
 
@@ -421,9 +421,9 @@ assert.ok(queue.includes('function FirstTimerNotificationStack')&&
   queue.includes('items.length>2&&<div className="ftStackLayer ftStackLayer-2"')&&
   queue.includes('ftStackFront')&&queue.includes('ftNotificationList')&&
   queue.includes('overflow-y:auto')&&queue.includes('scroll-snap-type:y proximity')&&
-  queue.includes('delta < -26')&&queue.includes('Math.abs(event.deltaY)>6')&&
+  !queue.includes('delta < -26')&&!queue.includes('Math.abs(event.deltaY)>6')&&
   queue.includes('View all {items.length}'),
-  'the compact queue must use three progressive glass layers and expand by touch swipe, scroll or a visible control into a scrollable visitor list');
+  'the compact queue must use three progressive glass layers and expand only through its explicit control into a scrollable visitor list');
 assert.ok(queue.includes("pathname:'/person/[id]'")&&
   queue.includes("first_timer:String(item.id)")&&
   queue.includes('detailOnly&&selected')&&

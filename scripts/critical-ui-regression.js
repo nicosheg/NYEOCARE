@@ -239,7 +239,7 @@ const checks=[
   /IDLE_DELAY=30000/.test(autoSync)&&/COOLDOWN=60000/.test(autoSync)&&/document\.visibilityState/.test(autoSync)],
  ['Home keeps Scan, Attendance and Review on explicit client-only dynamic imports',/const ScanModal=dynamic/.test(home)&&/const AttendanceModal=dynamic/.test(home)&&/const ReviewCenterTab=dynamic/.test(home)&&/ssr:false/.test(home)&&!home.includes('ensureAttendanceModal')],
  ['Attendance has one canonical Home-mounted component and no substitute opening screen',countString(home,"const AttendanceModal=dynamic(()=>import('../components/AttendanceModal')")===1&&countString(home,'<AttendanceModal isOpen={attendance}')===1&&!home.includes('AttendanceOpening')&&!home.includes('attendanceLoadError')],
- ['Navigation prefetches routes centrally during idle time',/requestIdleCallback/.test(layout)&&/r\.prefetch\('\/'\)/.test(layout)&&/r\.prefetch\('\/people'\)/.test(layout)&&/r\.prefetch\('\/profile'\)/.test(layout)&&!/router\.prefetch\('\/people'\)/.test(home)],
+ ['Navigation avoids eager route downloads until an operator chooses a destination',!/requestIdleCallback/.test(layout)&&!/r\.prefetch\(/.test(layout)&&/prefetch=\{false\}/.test(layout)&&!/router\.prefetch\('\/people'\)/.test(home)],
  ['People enhancer is not globally mounted',
   !/PeopleSurfaceEnhancer/.test(app)],
  ['People roster does not read browser storage during the render phase',

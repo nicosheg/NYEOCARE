@@ -54,11 +54,11 @@ html[data-nyeo-time="morning"] .navItem.sel::before,html[data-nyeo-time="afterno
  .navItem span{top:51px!important;font-size:8px!important}
  .activeGlow{width:52px!important;height:52px!important}.peopleActive .activeGlow{left:58px!important;width:56px!important;height:56px!important}.profileActive .activeGlow{left:114px!important}
 }
-`}/* Keep the premium atmosphere without continuous, expensive GPU blur layers. */
+/* Keep the premium atmosphere without continuous, expensive GPU blur layers. */
 .livingCanvas::before,.livingCanvas::after{animation:none!important;transform:none!important}
 .livingCanvas::after{inset:0!important;filter:none!important;opacity:.62!important}
 .fiducia-card{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 .liquidNav{filter:none!important;mix-blend-mode:normal!important}
 .navGlass{animation:none!important;will-change:auto!important}
 .navItem.sel::before{animation:none!important}
-</style></>}
+`}</style></>}

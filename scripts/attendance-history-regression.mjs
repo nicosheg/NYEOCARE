@@ -15,6 +15,9 @@ const checks=[
   ['history records use only Present or Absent labels',historyPanel.includes("record.present?'Present':'Absent'")&&!historyPanel.includes('Needs review')],
   ['history session cards show present and absent counts',historyPanel.includes('item.present_count')&&historyPanel.includes('item.absent_count')&&!historyPanel.includes('item.pending_review_count')],
   ['history records disclose current section assignment',historyPanel.includes('current People assignment')],
+  ['saved attendance prepares every absentee page before leader sharing',historyPanel.includes('const loadAbsenteeReport=useCallback')&&historyPanel.includes('cursor:String(cursor)')&&historyPanel.includes('rows.filter(record=>record.present===false)')],
+  ['Men, Women and Youth lists use the native share sheet with clipboard fallback',historyPanel.includes("['men','women','youth'].map(groupKey=>")&&historyPanel.includes('navigator.share({title:')&&historyPanel.includes('navigator.clipboard.writeText(message)')],
+  ['absentee report labels current People assignment and excludes unassigned people from leader lists',historyPanel.includes('Unassigned and are not included')&&historyPanel.includes('current People assignment')],
   ['history processing status never shadows its layout style object',historyPanel.includes("const processingStatus=detail?.session?.aria_processing_status")&&historyPanel.includes("const processing={display:'flex'")&&historyPanel.includes('<div style={processing}>')&&historyPanel.includes("processingStatus==='completed'")&&!historyPanel.includes("const processing=detail?.session?.aria_processing_status")],
   ['history uses browser back navigation and has no close X control',historyPanel.includes("window.addEventListener('popstate',handlePopState)")&&historyPanel.includes('window.history.pushState')&&historyPanel.includes('window.history.back()')&&!historyPanel.includes('aria-label="Close history"')&&!historyPanel.includes('style={close}')]
 ];

@@ -16,6 +16,7 @@ const ATTENDANCE_REQUEST_TIMEOUT_MS=12000;
 const ATTENDANCE_LOAD_TIMEOUT_MS=5000;
 const ATTENDANCE_AUTH_TIMEOUT_MS=5000;
 const ATTENDANCE_LOCAL_READ_TIMEOUT_MS=350;
+const MARK_TAP_GUARD_MS=650;
 async function fetchAttendanceWithTimeout(url,options={},timeoutMs=ATTENDANCE_REQUEST_TIMEOUT_MS){
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),timeoutMs);
@@ -100,6 +101,7 @@ export default function AttendanceModal({isOpen,onClose}){
   const[total,setTotal]=useState(0);
   const[present,setPresent]=useState(0);
   const[loadingMore,setLoadingMore]=useState(false);
+  const[markingIdsState,setMarkingIdsState]=useState(()=>new Set());
   const mounted=useRef(false);
   const[networkOnline,setNetworkOnline]=useState(true);
   const[compactViewport,setCompactViewport]=useState(false);
@@ -128,11 +130,11 @@ export default function AttendanceModal({isOpen,onClose}){
     });
   },[attendanceGroupFilter,fieldRoster]);
   const attendanceAllSearchResults=useMemo(
-    ()=>localRosterSearch(fieldRoster,query,Number.MAX_SAFE_INTEGER),
+    ()=>String(query||'').trim()?localRosterSearch(fieldRoster,query,Number.MAX_SAFE_INTEGER):fieldRoster,
     [fieldRoster,query]
   );
   const attendanceSectionSearchResults=useMemo(
-    ()=>localRosterSearch(attendanceSectionPeople,query,Number.MAX_SAFE_INTEGER),
+    ()=>String(query||'').trim()?localRosterSearch(attendanceSectionPeople,query,Number.MAX_SAFE_INTEGER):attendanceSectionPeople,
     [attendanceSectionPeople,query]
   );
   const attendanceSectionPresent=useMemo(
@@ -143,6 +145,7 @@ export default function AttendanceModal({isOpen,onClose}){
   const searchSeq=useRef(0);
   const lastSearchKey=useRef('');
   const markingIds=useRef(new Set());
+  const markTapCooldown=useRef(new Map());
   const visitorRequestId=useRef('');
   const fieldWarmAt=useRef(0);
   const fieldCursor=useRef({sessionId:'',cursor:''});
@@ -1034,28 +1037,50 @@ export default function AttendanceModal({isOpen,onClose}){
     }
   };
 
+  const applyConfirmedRosterMark=(id,presentValue)=>{
+    const next=fieldRosterRef.current.map(person=>String(person.id)===String(id)
+      ?{...person,marked:presentValue,marked_by_name:presentValue?'You':null}
+      :person
+    );
+    fieldRosterRef.current=next;
+    setFieldRoster(next);
+  };
+
   const mark=async(id,isMarked)=>{
     if(!session||session.status!=='active'||closing)return;
-    const markKey=String(id);
-    if(markingIds.current.has(markKey))return;
+    const markKey=String(id),now=Date.now();
+    const cooldownUntil=Number(markTapCooldown.current.get(markKey)||0);
+    if(cooldownUntil>now||markingIds.current.has(markKey))return;
+    markTapCooldown.current.set(markKey,now+MARK_TAP_GUARD_MS);
+    if(markTapCooldown.current.size>256){
+      for(const[key,until]of markTapCooldown.current){if(until<=now)markTapCooldown.current.delete(key)}
+      if(markTapCooldown.current.size>512)markTapCooldown.current.delete(markTapCooldown.current.keys().next().value);
+    }
     markingIds.current.add(markKey);
+    setMarkingIdsState(current=>new Set(current).add(markKey));
+    const finishMarking=()=>{
+      markingIds.current.delete(markKey);
+      setMarkingIdsState(current=>{
+        if(!current.has(markKey))return current;
+        const next=new Set(current);next.delete(markKey);return next;
+      });
+    };
     const nextValue=!isMarked,perf=measurePerformance('attendance_mark',{network:networkOnline?'online':'offline'});
     setPeople(current=>current.map(p=>String(p.id)===String(id)?{...p,marked:nextValue,marked_by_name:nextValue?'You':null}:p));
-    setFieldRoster(current=>current.map(p=>String(p.id)===String(id)?{...p,marked:nextValue,marked_by_name:nextValue?'You':null}:p));
     setPresent(value=>Math.max(0,value+(nextValue?1:-1)));setError('');
-    const cachedPerson=fieldRoster.find(p=>String(p.id)===String(id));
+    const cachedPerson=fieldRosterRef.current.find(p=>String(p.id)===String(id));
     if(cachedPerson)saveFieldPeople(session.session_id,session.user_id,[{...cachedPerson,marked:nextValue,marked_by_name:nextValue?'You':null}]).catch(()=>{});
     if(!networkOnline){
       try{
         await enqueueFieldMutation({sessionId:session.session_id,userId:session.user_id,personId:id,present:nextValue});
-        await refreshFieldPending(session.session_id);
+        applyConfirmedRosterMark(id,nextValue);
+        void refreshFieldPending(session.session_id).catch(()=>{});
         setNotice('Saved on this device. It will sync automatically when the connection returns.');perf('queued');
       }catch(queueError){
         setPeople(current=>current.map(p=>String(p.id)===String(id)?{...p,marked:isMarked,marked_by_name:isMarked?(p.marked_by_name||'You'):null}:p));
-        setFieldRoster(current=>current.map(p=>String(p.id)===String(id)?{...p,marked:isMarked,marked_by_name:isMarked?(p.marked_by_name||'You'):null}:p));
         setPresent(value=>Math.max(0,value+(nextValue?-1:1)));
         setError('This change could not be saved on this device. Reconnect before continuing.');perf('error');
-      }finally{markingIds.current.delete(markKey)}
+      }finally{finishMarking()}
       return;
     }
     try{
@@ -1064,24 +1089,25 @@ export default function AttendanceModal({isOpen,onClose}){
       if(response.status===401){s=await getClientSession({forceRefresh:true}).catch(()=>null);if(s)response=await fetchAttendanceWithTimeout('/api/attendance/mark',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+s.access_token},body:JSON.stringify({session_id:session.session_id,people_id:id,present:nextValue})})}
       const data=await read(response);if(!response.ok||!data.success)throw Object.assign(Error(data.error||'Could not update attendance.'),{status:response.status,code:data.code||null,requestId:data.request_id||response.headers.get('x-nyeo-request-id')||null,transient:response.status>=500||response.status===0});
       const actual=data.present===true;
-      if(actual!==nextValue){setPresent(value=>Math.max(0,value+(actual?1:-1)));setFieldRoster(current=>current.map(p=>String(p.id)===String(id)?{...p,marked:actual}:p));setPeople(current=>current.map(p=>String(p.id)===String(id)?{...p,marked:actual}:p))}
-      await removeFieldMutation(session.session_id,session.user_id,id);await refreshFieldPending(session.session_id);setNotice('');perf('ok');
+      applyConfirmedRosterMark(id,actual);
+      if(actual!==nextValue){setPresent(value=>Math.max(0,value+(actual?1:-1)));setPeople(current=>current.map(p=>String(p.id)===String(id)?{...p,marked:actual}:p))}
+      void removeFieldMutation(session.session_id,session.user_id,id).then(()=>refreshFieldPending(session.session_id)).catch(()=>{});
+      setNotice('');perf('ok');
     }catch(e){
       const transient=e?.transient||e instanceof TypeError||typeof navigator!=='undefined'&&!navigator.onLine;
       if(transient){
         try{
           await enqueueFieldMutation({sessionId:session.session_id,userId:session.user_id,personId:id,present:nextValue});
-          await refreshFieldPending(session.session_id);
+          applyConfirmedRosterMark(id,nextValue);
+          void refreshFieldPending(session.session_id).catch(()=>{});
           setNotice('Saved on this device. Syncing automatically when the connection returns.');perf('queued');return;
         }catch(queueError){
           setPeople(current=>current.map(p=>String(p.id)===String(id)?{...p,marked:isMarked,marked_by_name:isMarked?(p.marked_by_name||'You'):null}:p));
-          setFieldRoster(current=>current.map(p=>String(p.id)===String(id)?{...p,marked:isMarked,marked_by_name:isMarked?(p.marked_by_name||'You'):null}:p));
-          setPresent(value=>Math.max(0,value+(nextValue?-1:1)));
+            setPresent(value=>Math.max(0,value+(nextValue?-1:1)));
           setError('The server could not confirm this change and this device could not save it. Reconnect before continuing.');perf('error');return;
         }
       }
       setPeople(current=>current.map(p=>String(p.id)===String(id)?{...p,marked:isMarked,marked_by_name:isMarked?(p.marked_by_name||'You'):null}:p));
-      setFieldRoster(current=>current.map(p=>String(p.id)===String(id)?{...p,marked:isMarked,marked_by_name:isMarked?(p.marked_by_name||'You'):null}:p));
       setPresent(value=>Math.max(0,value+(nextValue?-1:1)));
       if(e?.code==='ATTENDANCE_SESSION_CLOSED'){
         setError('');
@@ -1091,7 +1117,7 @@ export default function AttendanceModal({isOpen,onClose}){
         setError(e.message||'Could not update attendance.');
       }
       perf('error');
-    }finally{markingIds.current.delete(markKey)}
+    }finally{finishMarking()}
   };
 
   const loadMore=async()=>{
@@ -1354,7 +1380,9 @@ export default function AttendanceModal({isOpen,onClose}){
         
 
         <div style={compactViewport?mobilePeopleBox:peopleBox}>
-          {displayedPeople.map(p=>
+          {displayedPeople.map(p=>{
+            const isMarking=markingIdsState.has(String(p.id));
+            return (
             <div style={compactViewport?mobilePersonRow:personRow} key={p.id}>
               <div style={compactViewport?mobilePersonInfo:personInfo}>
                 <div style={{...(compactViewport?mobileAvatar:avatar),...(p.marked?presentAvatar:{})}}>
@@ -1369,15 +1397,17 @@ export default function AttendanceModal({isOpen,onClose}){
                 </div>
               </div>
               <button
-                style={{...markButton,...(compactViewport?mobileMarkButton:{}),...(p.marked?doneButton:{})}}
-                aria-label={p.marked?'Remove '+personDisplayName(p)+' from present':'Mark '+personDisplayName(p)+' present'}
-                disabled={closing||session.status!=='active'}
+                style={{...markButton,...(compactViewport?mobileMarkButton:{}),...(p.marked?doneButton:{}),...(isMarking?{opacity:.72,cursor:'wait'}:{})}}
+                aria-label={isMarking?'Saving attendance for '+personDisplayName(p):p.marked?'Remove '+personDisplayName(p)+' from present':'Mark '+personDisplayName(p)+' present'}
+                aria-busy={isMarking}
+                disabled={closing||session.status!=='active'||isMarking}
                 onClick={()=>mark(p.id,Boolean(p.marked))}
               >
-                {p.marked?'✓ Present':'Mark present'}
+                {isMarking?'Saving…':p.marked?'✓ Present':'Mark present'}
               </button>
             </div>
-          )}
+            );
+          })}
 
           {!displayedPeople.length&&<div style={empty}>
             <strong>{query?'No people found':'No active people yet'}</strong>
@@ -1515,7 +1545,7 @@ const clear={position:'absolute',right:8,top:'50%',transform:'translateY(-50%)',
 const desktopAddVisitor={padding:'10px 14px',fontSize:12,flexShrink:0};
 const mobileAddVisitor={padding:'7px 9px',fontSize:11.5,minHeight:38,flexShrink:0};
 const mobileOfflineNotice={margin:'0 12px 4px',padding:'5px 8px',borderRadius:10,border:'1px solid rgba(255,255,255,.1)',background:'rgba(255,255,255,.055)',color:'rgba(255,255,255,.82)',fontSize:10.5,lineHeight:1.2};
-const peopleBox={flex:1,overflow:'auto',padding:'0 18px'};
+const peopleBox={flex:1,minHeight:0,overflowY:'auto',overflowX:'hidden',overscrollBehaviorY:'contain',WebkitOverflowScrolling:'touch',touchAction:'pan-y',padding:'0 18px'};
 const mobilePeopleBox={...peopleBox,padding:'0 12px'};
 const empty={minHeight:160,display:'grid',placeItems:'center',alignContent:'center',gap:6,color:'rgba(255,255,255,.5)',textAlign:'center'};
 const personRow={display:'flex',alignItems:'center',justifyContent:'space-between',gap:10,padding:'8px 0',borderBottom:'1px solid rgba(255,255,255,.05)'};

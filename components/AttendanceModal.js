@@ -1245,8 +1245,9 @@ export default function AttendanceModal({isOpen,onClose}){
     <style jsx global>{`
       @keyframes nyeoAttendanceBreath {0%,100%{transform:scale(1);opacity:.78}50%{transform:scale(1.045);opacity:1}}
       @media(prefers-reduced-motion:reduce){.ny-attendance-create-aura{animation:none!important}}
+      @supports(height:90dvh){.ny-attendance-modal{height:90dvh!important;max-height:90dvh!important}}
     `}</style>
-    <div className="ny-modal-panel" style={compactViewport?mobileModal:modal} role="dialog" aria-modal="true" aria-label="Attendance">
+    <div className="ny-modal-panel ny-attendance-modal" style={compactViewport?mobileModal:modal} role="dialog" aria-modal="true" aria-label="Attendance">
       <header style={compactViewport?mobileHeader:header}>
         <div>
           <div style={headingRow}>
@@ -1475,7 +1476,7 @@ const overlay={
   display:'flex',alignItems:'center',justifyContent:'center',
   padding:12,overflow:'auto'
 };
-const mobileOverlay={...overlay,padding:2,overflow:'hidden'};
+const mobileOverlay={...overlay,padding:0,overflow:'hidden',background:'rgba(2,5,12,.36)',backdropFilter:'blur(4px)'};
 const modal={
   width:'94vw',maxWidth:1120,height:'88vh',maxHeight:820,minHeight:470,
   background:'linear-gradient(145deg,rgba(43,60,83,.97),rgba(10,18,33,.99))',
@@ -1483,7 +1484,7 @@ const modal={
   display:'flex',flexDirection:'column',color:'#f5f7fb',
   boxShadow:'0 35px 110px rgba(0,0,0,.7)'
 };
-const mobileModal={...modal,width:'100%',height:'88vh',maxHeight:'88vh',minHeight:0,borderRadius:30};
+const mobileModal={...modal,width:'100vw',height:'90vh',maxHeight:'90vh',minHeight:0,borderRadius:20};
 const header={display:'flex',justifyContent:'space-between',gap:14,padding:'18px 22px 14px',borderBottom:'1px solid rgba(255,255,255,.08)',flexShrink:0};
 const mobileHeader={...header,padding:'10px 12px 8px',gap:8};
 const h2={margin:0,fontSize:'clamp(30px,3.5vw,38px)',lineHeight:1,fontWeight:850,letterSpacing:.5};

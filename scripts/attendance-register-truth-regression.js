@@ -91,12 +91,14 @@ assert.ok(!files.attendanceUi.includes('Use verified non-observation for a care 
   files.attendanceUi.includes('prefers-reduced-motion:reduce')&&
   files.attendanceUi.includes('Live for everyone · Auto-saves by')&&
   files.attendanceUi.includes("window.matchMedia('(max-width: 680px)')")&&
-  files.attendanceUi.includes("height:'88vh'")&&
-  files.attendanceUi.includes("width:'100%'")&&
+  files.attendanceUi.includes("height:'90vh'")&&
+  files.attendanceUi.includes("width:'100vw'")&&
+  files.attendanceUi.includes("background:'rgba(2,5,12,.36)'")&&
+  files.attendanceUi.includes("height:90dvh!important")&&
   files.attendanceUi.includes("width:'94vw'")&&
   files.attendanceUi.includes('maxWidth:1120')&&
   files.attendanceUi.includes("borderRadius:30")&&
-  files.attendanceUi.includes("padding:'2px 0'")&&
+  files.attendanceUi.includes("padding:0,overflow:'hidden'")&&
   files.attendanceUi.includes('const mobileMarkButton=')&&
   files.attendanceUi.includes('minHeight:36')&&
   files.attendanceUi.includes('const mobileOfflineNotice=')&&

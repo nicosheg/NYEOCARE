@@ -19,6 +19,7 @@ export default function AttendanceHistoryPanel({isOpen,onClose,initialSessionId=
   const[detail,setDetail]=useState(null),[recordCursor,setRecordCursor]=useState(null),[recordMore,setRecordMore]=useState(false),[detailLoading,setDetailLoading]=useState(false),[loadingMore,setLoadingMore]=useState(false);
   const[error,setError]=useState(''),[compact,setCompact]=useState(false);
   const navigationRef=useRef({key:null,active:false,detail:null});
+  const absenteeLoadSeq=useRef(0);
   const onCloseRef=useRef(onClose);
   useEffect(()=>{onCloseRef.current=onClose},[onClose]);
 
@@ -44,6 +45,7 @@ export default function AttendanceHistoryPanel({isOpen,onClose,initialSessionId=
   },[request]);
 
   const loadAbsenteeReport=useCallback(async(sessionId,firstPage)=>{
+    const requestSeq=++absenteeLoadSeq.current;
     setAbsenteeReport({sessionId:String(sessionId),loading:true,records:[],error:''});
     try{
       let rows=[...(firstPage?.records||[])];
@@ -56,8 +58,10 @@ export default function AttendanceHistoryPanel({isOpen,onClose,initialSessionId=
         rows=rows.concat(page.records||[]);
         cursor=page.next_cursor||null;
       }
+      if(requestSeq!==absenteeLoadSeq.current)return;
       setAbsenteeReport({sessionId:String(sessionId),loading:false,records:rows.filter(record=>record.present===false),error:''});
     }catch(err){
+      if(requestSeq!==absenteeLoadSeq.current)return;
       setAbsenteeReport({sessionId:String(sessionId),loading:false,records:[],error:err.message||'Could not prepare the absentee list.'});
     }
   },[request]);
@@ -201,7 +205,7 @@ export default function AttendanceHistoryPanel({isOpen,onClose,initialSessionId=
             <div style={shareButtons}>
               {['men','women','youth'].map(groupKey=>{
                 const groupCount=absenteeReport.records.filter(record=>String(record.attendance_group||'unassigned')===groupKey).length;
-                return <button type="button" key={groupKey} style={shareButton} disabled={absenteeReport.loading||absenteeReport.sessionId!==String(detail.session?.id||'')} onClick={()=>shareAbsenteeGroup(groupKey)}>
+                return <button type="button" key={groupKey} style={shareButton} disabled={absenteeReport.loading||Boolean(absenteeReport.error)||absenteeReport.sessionId!==String(detail.session?.id||'')} onClick={()=>shareAbsenteeGroup(groupKey)}>
                   <strong>{groups[groupKey]}</strong><span>{absenteeReport.loading?'Preparing…':groupCount+' absent'}</span><small>Share list ↗</small>
                 </button>;
               })}

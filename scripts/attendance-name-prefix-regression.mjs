@@ -49,7 +49,7 @@ const fieldChangesApi = read('pages/api/attendance/field-changes.js');
 const fieldMode = read('lib/attendanceFieldMode.js');
 
 assert.ok(
-  attendance.includes("aria-label={p.marked?'Remove '+personDisplayName(p)+' from present':'Mark '+personDisplayName(p)+' present'}"),
+  attendance.includes("aria-label={isMarking?'Saving attendance for '+personDisplayName(p):p.marked?'Remove '+personDisplayName(p)+' from present':'Mark '+personDisplayName(p)+' present'}"),
   'Attendance present controls must identify the same canonical person name to assistive technology.'
 );
 assert.doesNotMatch(attendance,/Record in-person welcome/,

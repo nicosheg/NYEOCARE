@@ -15,6 +15,7 @@ const files={
  correction:read('pages/api/attendance/aria-correction.js'),
  canonicalCare:read('lib/aria/canonicalCare.js'),
  attendanceUi:read('components/AttendanceModal.js'),
+ layout:read('components/Layout.js'),
  fieldMode:read('lib/attendanceFieldMode.js'),
  attendanceProcessor:read('lib/aria/attendanceProcessor.js'),
   firstTimerService:read('lib/aria/firstTimerService.js'),
@@ -114,6 +115,25 @@ assert.ok(files.attendanceUi.includes("const mark=async(id,isMarked)=>")&&
   files.attendanceUi.includes("onClick={()=>mark(p.id,Boolean(p.marked))}")&&
   files.attendanceUi.includes("onClick={discard}"),
   'present toggles and the existing discard flow must remain available on live sessions');
+
+assert.ok(files.attendanceUi.includes("const[markingIdsState,setMarkingIdsState]=useState(()=>new Set());")&&
+  files.attendanceUi.includes("const markKey=String(id),now=Date.now();")&&
+  files.attendanceUi.includes("cooldownUntil>now||markingIds.current.has(markKey)")&&
+  files.attendanceUi.includes("setMarkingIdsState(current=>new Set(current).add(markKey));")&&
+  files.attendanceUi.includes("disabled={closing||session.status!=='active'||isMarking}")&&
+  files.attendanceUi.includes("{isMarking?'Saving…':p.marked?'✓ Present':'Mark present'}")&&
+  files.attendanceUi.includes("void removeFieldMutation(session.session_id,session.user_id,id).then(()=>refreshFieldPending(session.session_id)).catch(()=>{});"),
+  'attendance marks must show immediate pending feedback, reject accidental repeat taps and release after the server confirms');
+assert.ok(files.attendanceUi.includes("String(query||'').trim()?localRosterSearch(fieldRoster,query,Number.MAX_SAFE_INTEGER):fieldRoster")&&
+  files.attendanceUi.includes("String(query||'').trim()?localRosterSearch(attendanceSectionPeople,query,Number.MAX_SAFE_INTEGER):attendanceSectionPeople"),
+  'the full roster must not be rescanned for a text search when the search is empty');
+assert.ok(files.attendanceUi.includes("WebkitOverflowScrolling:'touch'")&&
+  files.attendanceUi.includes("overscrollBehaviorY:'contain'")&&
+  files.attendanceUi.includes("touchAction:'pan-y'")&&
+  files.attendanceUi.includes("const applyConfirmedRosterMark=(id,presentValue)=>"),
+  'attendance roster scrolling must be native and expensive full-roster updates must wait for confirmed persistence');
+assert.ok(files.layout.includes('button,button *,[role="button"],[role="button"] *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}'),
+  'button labels must not be selectable while normal page text remains selectable');
 
 assert.ok(files.visitor.includes('attendance_session_roster')&&
   files.visitor.includes('attendance_visitor'),

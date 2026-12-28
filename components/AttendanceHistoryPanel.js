@@ -14,9 +14,12 @@ const personName=value=>String(value||'Person').trim()||'Person';
 
 export default function AttendanceHistoryPanel({isOpen,onClose,initialSessionId=null}){
   const[sessions,setSessions]=useState([]),[listCursor,setListCursor]=useState(null),[listMore,setListMore]=useState(false),[listLoading,setListLoading]=useState(false);
+  const[absenteeReport,setAbsenteeReport]=useState({sessionId:null,loading:false,records:[],error:''});
+  const[shareNotice,setShareNotice]=useState('');
   const[detail,setDetail]=useState(null),[recordCursor,setRecordCursor]=useState(null),[recordMore,setRecordMore]=useState(false),[detailLoading,setDetailLoading]=useState(false),[loadingMore,setLoadingMore]=useState(false);
   const[error,setError]=useState(''),[compact,setCompact]=useState(false);
   const navigationRef=useRef({key:null,active:false,detail:null});
+  const absenteeLoadSeq=useRef(0);
   const onCloseRef=useRef(onClose);
   useEffect(()=>{onCloseRef.current=onClose},[onClose]);
 
@@ -41,6 +44,28 @@ export default function AttendanceHistoryPanel({isOpen,onClose,initialSessionId=
     finally{setListLoading(false);setLoadingMore(false);}
   },[request]);
 
+  const loadAbsenteeReport=useCallback(async(sessionId,firstPage)=>{
+    const requestSeq=++absenteeLoadSeq.current;
+    setAbsenteeReport({sessionId:String(sessionId),loading:true,records:[],error:''});
+    try{
+      let rows=[...(firstPage?.records||[])];
+      let cursor=firstPage?.next_cursor||null;
+      let pages=0;
+      while(cursor){
+        if(++pages>100)throw new Error('This absentee list is too large to prepare safely. Please contact support.');
+        const params=new URLSearchParams({session_id:String(sessionId),limit:'100',cursor:String(cursor)});
+        const page=await request('/api/attendance/history?'+params.toString());
+        rows=rows.concat(page.records||[]);
+        cursor=page.next_cursor||null;
+      }
+      if(requestSeq!==absenteeLoadSeq.current)return;
+      setAbsenteeReport({sessionId:String(sessionId),loading:false,records:rows.filter(record=>record.present===false),error:''});
+    }catch(err){
+      if(requestSeq!==absenteeLoadSeq.current)return;
+      setAbsenteeReport({sessionId:String(sessionId),loading:false,records:[],error:err.message||'Could not prepare the absentee list.'});
+    }
+  },[request]);
+
   const loadDetail=useCallback(async(id,cursor=null,append=false)=>{
     if(append)setLoadingMore(true);else setDetailLoading(true);setError('');
     try{
@@ -48,9 +73,41 @@ export default function AttendanceHistoryPanel({isOpen,onClose,initialSessionId=
       const data=await request('/api/attendance/history?'+params.toString());
       setDetail(current=>append&&current?{...data,records:[...(current.records||[]),...(data.records||[])]}:data);
       setRecordCursor(data.next_cursor||null);setRecordMore(data.has_more===true);
+      if(!append){setShareNotice('');void loadAbsenteeReport(id,data);}
     }catch(err){setError(err.message||'Could not load this attendance record.');}
     finally{setDetailLoading(false);setLoadingMore(false);}
-  },[request]);
+  },[request,loadAbsenteeReport]);
+
+  const shareAbsenteeGroup=(groupKey)=>{
+    const sessionId=String(detail?.session?.id||'');
+    if(!sessionId||absenteeReport.loading||absenteeReport.sessionId!==sessionId)return;
+    const label=groups[groupKey]||'Group';
+    const selected=absenteeReport.records.filter(record=>String(record.attendance_group||'unassigned')===groupKey)
+      .sort((left,right)=>personName(left.person_name).localeCompare(personName(right.person_name)));
+    if(!selected.length){setShareNotice('No recorded absentees for '+label+'.');return;}
+    const message=[
+      'NYEOCARE · ABSENTEE LIST',
+      String(detail.session?.name||'Attendance session')+' · '+formatDate(detail.session?.started_at,detail.session?.organization_timezone),
+      label+' ('+selected.length+')',
+      '',
+      ...selected.map((record,index)=>(index+1)+'. '+personName(record.person_name)),
+      '',
+      'Source: saved attendance register. Section uses each person’s current People assignment.'
+    ].join('\n');
+    if(typeof navigator!=='undefined'&&typeof navigator.share==='function'){
+      navigator.share({title:'NYEOCARE · '+label+' absentees',text:message})
+        .then(()=>setShareNotice(label+' list opened in your share sheet.'))
+        .catch(error=>{
+          if(error?.name==='AbortError')return;
+          if(navigator.clipboard?.writeText)navigator.clipboard.writeText(message).then(()=>setShareNotice(label+' list copied. Paste it into the leader’s chat.')).catch(()=>setShareNotice('Could not share or copy this list on this device.'));
+          else setShareNotice('Sharing is unavailable on this device.');
+        });
+      return;
+    }
+    if(typeof navigator!=='undefined'&&navigator.clipboard?.writeText){
+      navigator.clipboard.writeText(message).then(()=>setShareNotice(label+' list copied. Paste it into the leader’s chat.')).catch(()=>setShareNotice('Could not copy this list on this device.'));
+    }else setShareNotice('Sharing is unavailable on this device.');
+  };
 
   const openSession=useCallback(id=>{
     const navigation=navigationRef.current;
@@ -70,7 +127,7 @@ export default function AttendanceHistoryPanel({isOpen,onClose,initialSessionId=
 
   useEffect(()=>{
     if(!isOpen)return;
-    setDetail(null);setError('');setSessions([]);setListCursor(null);setListMore(false);
+    setDetail(null);setError('');setSessions([]);setListCursor(null);setListMore(false);setAbsenteeReport({sessionId:null,loading:false,records:[],error:''});setShareNotice('');
     const key='nyeo-attendance-history-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8);
     const baseState=window.history.state&&typeof window.history.state==='object'?window.history.state:{};
     const navigation={key,active:true,detail:null};
@@ -142,6 +199,22 @@ export default function AttendanceHistoryPanel({isOpen,onClose,initialSessionId=
             <span>{group.label}</span><div style={track}><div style={{...fill,width:(present?Math.min(100,count(group.count)/present*100):0)+'%'}}/></div><strong>{count(group.count)}</strong>
           </div>)}</div>
           <p style={note}>Section totals use each person’s current People assignment. Earlier sessions do not contain a historical section snapshot, so this breakdown is descriptive—not a claim about their section on the service date.</p>
+          <div style={sectionTitle}><strong>Share absentee lists</strong><span>{absenteeReport.loading?'Preparing…':absenteeReport.records.length+' recorded absent'}</span></div>
+          <div style={sharePanel}>
+            <div style={shareDescription}>Send each section’s names to its leader. Choose a group to open your phone’s share sheet (WhatsApp, for example).</div>
+            <div style={shareButtons}>
+              {['men','women','youth'].map(groupKey=>{
+                const groupCount=absenteeReport.records.filter(record=>String(record.attendance_group||'unassigned')===groupKey).length;
+                return <button type="button" key={groupKey} style={shareButton} disabled={absenteeReport.loading||Boolean(absenteeReport.error)||absenteeReport.sessionId!==String(detail.session?.id||'')} onClick={()=>shareAbsenteeGroup(groupKey)}>
+                  <strong>{groups[groupKey]}</strong><span>{absenteeReport.loading?'Preparing…':groupCount+' absent'}</span><small>Share list ↗</small>
+                </button>;
+              })}
+            </div>
+            {shareNotice&&<div style={shareFeedback} role="status">{shareNotice}</div>}
+            {absenteeReport.error&&<div style={shareError} role="alert">{absenteeReport.error}</div>}
+            {!absenteeReport.loading&&absenteeReport.sessionId===String(detail.session?.id||'')&&absenteeReport.records.some(record=>!['men','women','youth'].includes(String(record.attendance_group||'unassigned')))&&<div style={shareDescription}>{absenteeReport.records.filter(record=>!['men','women','youth'].includes(String(record.attendance_group||'unassigned'))).length} absent record(s) are Unassigned and are not included in these three leader lists.</div>}
+            <div style={shareFootnote}>Only people explicitly recorded as absent in this saved register are included. Lists are grouped by current People assignment, not a historical section snapshot.</div>
+          </div>
           <div style={sectionTitle}><strong>Saved register</strong><span>{(detail.records||[]).length} loaded</span></div>
           <div style={records}>
             {(detail.records||[]).map(record=>{
@@ -194,6 +267,13 @@ const groupRow={display:'grid',gridTemplateColumns:'78px minmax(40px,1fr) 25px',
 const track={height:5,borderRadius:99,overflow:'hidden',background:'rgba(255,255,255,.09)'};
 const fill={height:'100%',borderRadius:99,background:'linear-gradient(90deg,#927544,#E8D49A)'};
 const note={fontSize:10,lineHeight:1.45,color:'rgba(245,247,250,.38)',margin:'8px 2px 0'};
+const sharePanel={padding:12,borderRadius:15,border:'1px solid rgba(214,184,106,.2)',background:'linear-gradient(145deg,rgba(214,184,106,.075),rgba(255,255,255,.02))'};
+const shareDescription={fontSize:10.5,lineHeight:1.45,color:'rgba(245,247,250,.62)'};
+const shareButtons={display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:7,marginTop:10};
+const shareButton={minWidth:0,padding:'10px 7px',display:'grid',gap:4,textAlign:'left',borderRadius:12,border:'1px solid rgba(214,184,106,.22)',background:'rgba(4,11,22,.34)',color:'#F5F7FA',cursor:'pointer'};
+const shareFeedback={marginTop:9,fontSize:10,color:'#9BD4AE',lineHeight:1.4};
+const shareError={marginTop:9,fontSize:10,color:'#F0B6B6',lineHeight:1.4};
+const shareFootnote={marginTop:9,fontSize:9,lineHeight:1.4,color:'rgba(245,247,250,.38)'};
 const records={borderTop:'1px solid rgba(255,255,255,.07)'};
 const recordRow={display:'flex',alignItems:'center',gap:10,padding:'10px 2px',borderBottom:'1px solid rgba(255,255,255,.055)'};
 const avatar={width:34,height:34,borderRadius:12,display:'grid',placeItems:'center',flexShrink:0,background:'rgba(255,255,255,.07)',color:'#E8D49A',fontWeight:750,fontSize:13};

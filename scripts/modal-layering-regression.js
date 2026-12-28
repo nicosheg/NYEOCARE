@@ -43,7 +43,9 @@ for (const [name, source] of [
 ]) {
   assert.match(source, /top:0(?:!important)?[;,]right:0(?:!important)?[;,]bottom:0(?:!important)?[;,]left:0(?:!important)?/, name + ' must explicitly define all four fixed-position edges for older browsers.');
 }
-assert.match(attendanceSource, /const mobileModal=\{\.\.\.modal,width:'100%',height:'88vh',maxHeight:'88vh'/, 'Attendance mobile sizing must have a vh fallback for browsers without dvh or min().');
+assert.match(attendanceSource, /const mobileModal=\{\.\.\.modal,width:'100vw',height:'90vh',maxHeight:'90vh'/, 'Attendance mobile sizing must be full-width and 90% high with a vh fallback.');
+assert.match(attendanceSource, /@supports\(height:90dvh\)\{\.ny-attendance-modal\{height:90dvh!important;max-height:90dvh!important\}\}/, 'Attendance mobile sizing must use the dynamic viewport height when available.');
+assert.match(attendanceSource, /const mobileOverlay=\{\.\.\.overlay,padding:0,overflow:'hidden',background:'rgba\(2,5,12,\.36\)',backdropFilter:'blur\(4px\)'\}/, 'The centered attendance sheet must leave the Home page visible above and below.');
 assert.match(historySource, /height:compact\?'100vh':'90vh',maxHeight:compact\?'100vh':860/, 'Attendance history sizing must use the legacy viewport unit.');
 assert.match(reviewSource, /import ModalPortal from'\.\/ModalPortal'/, 'Review detail must use the shared body-level portal.');
 assert.match(reviewSource, /const detail=active\?<ModalPortal>/, 'Review detail must not remain nested inside the list modal.');

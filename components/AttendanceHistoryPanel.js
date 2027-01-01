@@ -16,6 +16,7 @@ export default function AttendanceHistoryPanel({isOpen,onClose,initialSessionId=
   const[sessions,setSessions]=useState([]),[listCursor,setListCursor]=useState(null),[listMore,setListMore]=useState(false),[listLoading,setListLoading]=useState(false);
   const[absenteeReport,setAbsenteeReport]=useState({sessionId:null,loading:false,records:[],error:''});
   const[shareNotice,setShareNotice]=useState('');
+  const[contactShares,setContactShares]=useState({}),[contactShareNotice,setContactShareNotice]=useState('');
   const[detail,setDetail]=useState(null),[recordCursor,setRecordCursor]=useState(null),[recordMore,setRecordMore]=useState(false),[detailLoading,setDetailLoading]=useState(false),[loadingMore,setLoadingMore]=useState(false);
   const[error,setError]=useState(''),[compact,setCompact]=useState(false);
   const navigationRef=useRef({key:null,active:false,detail:null});
@@ -23,10 +24,10 @@ export default function AttendanceHistoryPanel({isOpen,onClose,initialSessionId=
   const onCloseRef=useRef(onClose);
   useEffect(()=>{onCloseRef.current=onClose},[onClose]);
 
-  const request=useCallback(async url=>{
+  const request=useCallback(async(url,options={})=>{
     const auth=await getClientSession();
     if(!auth?.access_token)throw new Error('Your sign-in session has expired. Sign in again to view attendance history.');
-    const response=await fetch(url,{headers:{Authorization:'Bearer '+auth.access_token},cache:'no-store'});
+    const response=await fetch(url,{...options,headers:{...(options.headers||{}),Authorization:'Bearer '+auth.access_token},cache:'no-store'});
     const raw=await response.text();let data={};
     try{data=raw?JSON.parse(raw):{}}catch{data={error:'The attendance history response could not be read.'};}
     if(!response.ok||data.success!==true)throw new Error(data.error||'Could not load attendance history.');
@@ -73,7 +74,7 @@ export default function AttendanceHistoryPanel({isOpen,onClose,initialSessionId=
       const data=await request('/api/attendance/history?'+params.toString());
       setDetail(current=>append&&current?{...data,records:[...(current.records||[]),...(data.records||[])]}:data);
       setRecordCursor(data.next_cursor||null);setRecordMore(data.has_more===true);
-      if(!append){setShareNotice('');void loadAbsenteeReport(id,data);}
+      if(!append){setShareNotice('');setContactShares({});setContactShareNotice('');void loadAbsenteeReport(id,data);}
     }catch(err){setError(err.message||'Could not load this attendance record.');}
     finally{setDetailLoading(false);setLoadingMore(false);}
   },[request,loadAbsenteeReport]);
@@ -109,6 +110,58 @@ export default function AttendanceHistoryPanel({isOpen,onClose,initialSessionId=
     }else setShareNotice('Sharing is unavailable on this device.');
   };
 
+  const prepareAbsenteeContactShare=async groupKey=>{
+    const sessionId=String(detail?.session?.id||'');
+    if(!sessionId||detail?.can_share_absentee_contacts!==true)return;
+    setContactShareNotice('');
+    setContactShares(current=>({...current,[groupKey]:{sessionId,loading:true,contacts:[],error:''}}));
+    try{
+      const data=await request('/api/attendance/absentee-contacts',{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({session_id:sessionId,group:groupKey})
+      });
+      setContactShares(current=>({...current,[groupKey]:{...data,sessionId,loading:false,error:''}}));
+    }catch(err){
+      setContactShares(current=>({...current,[groupKey]:{sessionId,loading:false,contacts:[],error:err.message||'Could not prepare this contact list.'}}));
+    }
+  };
+
+  const sharePreparedAbsenteeContacts=groupKey=>{
+    const sessionId=String(detail?.session?.id||'');
+    const prepared=contactShares[groupKey];
+    if(!sessionId||!prepared||prepared.sessionId!==sessionId||prepared.loading||prepared.error)return;
+    const selected=prepared.contacts||[];
+    const label=prepared.group_label||groups[groupKey]||'Group';
+    if(!selected.length){setContactShareNotice('No recorded absentees for '+label+'.');return;}
+    const message=[
+      'NYEOCARE · ABSENTEE CONTACT LIST',
+      String(prepared.session?.name||'Attendance session')+' · '+formatDate(prepared.session?.started_at,prepared.session?.organization_timezone),
+      label+' ('+selected.length+')',
+      '',
+      ...selected.map((contact,index)=>{
+        const numbers=Array.isArray(contact.phone_numbers)?contact.phone_numbers:[];
+        return (index+1)+'. '+personName(contact.person_name)+' — '+(numbers.length?numbers.join(' / '):'No valid phone number recorded');
+      }),
+      '',
+      'Shared by: '+prepared.admin_name+' ('+String(prepared.admin_role||'admin').toUpperCase()+')',
+      'Source: saved attendance register. Group and phone numbers come from current People records and may differ from the service-date details.'
+    ].join('\n');
+    if(typeof navigator!=='undefined'&&typeof navigator.share==='function'){
+      navigator.share({title:'NYEOCARE · '+label+' absentee contacts',text:message})
+        .then(()=>setContactShareNotice(label+' contact list opened in your share sheet.'))
+        .catch(error=>{
+          if(error?.name==='AbortError')return;
+          if(navigator.clipboard?.writeText)navigator.clipboard.writeText(message).then(()=>setContactShareNotice(label+' contact list copied. Paste it into the leader’s chat.')).catch(()=>setContactShareNotice('Could not share or copy this contact list on this device.'));
+          else setContactShareNotice('Sharing is unavailable on this device.');
+        });
+      return;
+    }
+    if(typeof navigator!=='undefined'&&navigator.clipboard?.writeText){
+      navigator.clipboard.writeText(message).then(()=>setContactShareNotice(label+' contact list copied. Paste it into the leader’s chat.')).catch(()=>setContactShareNotice('Could not copy this contact list on this device.'));
+    }else setContactShareNotice('Sharing is unavailable on this device.');
+  };
+
   const openSession=useCallback(id=>{
     const navigation=navigationRef.current;
     if(navigation.active&&!navigation.detail){
@@ -127,7 +180,7 @@ export default function AttendanceHistoryPanel({isOpen,onClose,initialSessionId=
 
   useEffect(()=>{
     if(!isOpen)return;
-    setDetail(null);setError('');setSessions([]);setListCursor(null);setListMore(false);setAbsenteeReport({sessionId:null,loading:false,records:[],error:''});setShareNotice('');
+    setDetail(null);setError('');setSessions([]);setListCursor(null);setListMore(false);setAbsenteeReport({sessionId:null,loading:false,records:[],error:''});setShareNotice('');setContactShares({});setContactShareNotice('');
     const key='nyeo-attendance-history-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8);
     const baseState=window.history.state&&typeof window.history.state==='object'?window.history.state:{};
     const navigation={key,active:true,detail:null};
@@ -214,6 +267,31 @@ export default function AttendanceHistoryPanel({isOpen,onClose,initialSessionId=
             {absenteeReport.error&&<div style={shareError} role="alert">{absenteeReport.error}</div>}
             {!absenteeReport.loading&&absenteeReport.sessionId===String(detail.session?.id||'')&&absenteeReport.records.some(record=>!['men','women','youth'].includes(String(record.attendance_group||'unassigned')))&&<div style={shareDescription}>{absenteeReport.records.filter(record=>!['men','women','youth'].includes(String(record.attendance_group||'unassigned'))).length} absent record(s) are Unassigned and are not included in these three leader lists.</div>}
             <div style={shareFootnote}>Only people explicitly recorded as absent in this saved register are included. Lists are grouped by current People assignment, not a historical section snapshot.</div>
+            {detail.can_share_absentee_contacts===true&&<div style={adminSharePanel}>
+              <strong style={adminShareHeading}>Admin contact sharing</strong>
+              <div style={shareDescription}>Owners and admins only. Preparing a phone list is recorded in NYEOCARE activity history, and the shared message identifies the admin by name.</div>
+              <div style={shareButtons}>
+                {['men','women','youth'].map(groupKey=>{
+                  const prepared=contactShares[groupKey];
+                  const isCurrent=prepared?.sessionId===String(detail.session?.id||'');
+                  const busy=isCurrent&&prepared.loading;
+                  const ready=isCurrent&&!prepared.loading&&!prepared.error&&Array.isArray(prepared.contacts);
+                  const groupCount=absenteeReport.records.filter(record=>String(record.attendance_group||'unassigned')===groupKey).length;
+                  const numberCount=ready?prepared.contacts.filter(contact=>contact.phone_numbers?.length).length:0;
+                  return <button type="button" key={groupKey} style={adminShareButton} disabled={busy||absenteeReport.loading||Boolean(absenteeReport.error)||absenteeReport.sessionId!==String(detail.session?.id||'')||(!ready&&groupCount===0)} onClick={()=>ready?sharePreparedAbsenteeContacts(groupKey):prepareAbsenteeContactShare(groupKey)}>
+                    <strong>{groups[groupKey]}</strong>
+                    <span>{busy?'Preparing…':ready?prepared.contacts.length+' people · '+numberCount+' with numbers':groupCount+' absent'}</span>
+                    <small>{ready?'Share names + numbers ↗':'Prepare names + numbers'}</small>
+                  </button>;
+                })}
+              </div>
+              {contactShareNotice&&<div style={shareFeedback} role="status">{contactShareNotice}</div>}
+              {['men','women','youth'].map(groupKey=>{
+                const prepared=contactShares[groupKey];
+                return prepared?.sessionId===String(detail.session?.id||'')&&prepared.error?<div key={groupKey} style={shareError} role="alert">{groups[groupKey]}: {prepared.error}</div>:null;
+              })}
+              <div style={shareFootnote}>Numbers are read from the current People record. They are not stored in the audit log; the log records the admin, session, section and number of contacts prepared.</div>
+            </div>}
           </div>
           <div style={sectionTitle}><strong>Saved register</strong><span>{(detail.records||[]).length} loaded</span></div>
           <div style={records}>
@@ -268,9 +346,12 @@ const track={height:5,borderRadius:99,overflow:'hidden',background:'rgba(255,255
 const fill={height:'100%',borderRadius:99,background:'linear-gradient(90deg,#927544,#E8D49A)'};
 const note={fontSize:10,lineHeight:1.45,color:'rgba(245,247,250,.38)',margin:'8px 2px 0'};
 const sharePanel={padding:12,borderRadius:15,border:'1px solid rgba(214,184,106,.2)',background:'linear-gradient(145deg,rgba(214,184,106,.075),rgba(255,255,255,.02))'};
+const adminSharePanel={display:'grid',gap:9,marginTop:14,paddingTop:13,borderTop:'1px solid rgba(214,184,106,.18)'};
+const adminShareHeading={fontSize:11,color:'#E8D49A',letterSpacing:.2};
 const shareDescription={fontSize:10.5,lineHeight:1.45,color:'rgba(245,247,250,.62)'};
 const shareButtons={display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:7,marginTop:10};
 const shareButton={minWidth:0,padding:'10px 7px',display:'grid',gap:4,textAlign:'left',borderRadius:12,border:'1px solid rgba(214,184,106,.22)',background:'rgba(4,11,22,.34)',color:'#F5F7FA',cursor:'pointer'};
+const adminShareButton={...shareButton,borderColor:'rgba(155,212,174,.28)',background:'rgba(8,24,25,.38)'};
 const shareFeedback={marginTop:9,fontSize:10,color:'#9BD4AE',lineHeight:1.4};
 const shareError={marginTop:9,fontSize:10,color:'#F0B6B6',lineHeight:1.4};
 const shareFootnote={marginTop:9,fontSize:9,lineHeight:1.4,color:'rgba(245,247,250,.38)'};

@@ -21,7 +21,7 @@ assert.ok(route.includes("ar.present=false"),'the phone list must include only e
 assert.ok(route.includes('ar.organization_id=$1')&&route.includes('p.organization_id=ar.organization_id')&&route.includes('ar.session_id=$2'),'the contact query must remain organization- and session-scoped');
 assert.ok(route.includes("GROUPS=Object.freeze({men:'Men',women:'Women',youth:'Youth'})"),'only the three supported leader groups may be exported');
 assert.ok(route.includes('normalizePhoneList(row,{limit:4})'),'phone values must be normalized and bounded');
-assert.ok(route.includes('req.user.name')&&route.includes('admin_name:adminName'),'the admin name must come from the server-resolved account, not request input');
+assert.ok(route.includes('req.user?.name')&&route.includes('admin_name:adminName'),'the admin name must come from the server-resolved account, not request input');
 assert.ok(route.includes('INSERT INTO aria_activity_log')&&route.includes('absentee_contact_list_prepared'),'preparing a contact list must create an audit event');
 assert.ok(route.includes('req.user.id,req.user.role,sessionId'),'the audit event must retain the authenticated actor and session');
 assert.ok(route.includes('contacts_with_phone:withPhone')&&route.includes('contacts_without_phone:contacts.length-withPhone'),'the audit event must record counts without phone values');

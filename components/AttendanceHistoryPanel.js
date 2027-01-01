@@ -146,7 +146,7 @@ export default function AttendanceHistoryPanel({isOpen,onClose,initialSessionId=
       '',
       'Shared by: '+prepared.admin_name+' ('+String(prepared.admin_role||'admin').toUpperCase()+')',
       'Source: saved attendance register. Group and phone numbers come from current People records and may differ from the service-date details.'
-    ].join('\\n');
+    ].join('\n');
     if(typeof navigator!=='undefined'&&typeof navigator.share==='function'){
       navigator.share({title:'NYEOCARE · '+label+' absentee contacts',text:message})
         .then(()=>setContactShareNotice(label+' contact list opened in your share sheet.'))
